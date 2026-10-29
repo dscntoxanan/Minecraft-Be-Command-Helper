@@ -223,6 +223,33 @@ object CommandCompletion {
                 )
             }
 
+            // ── 分支点：这条关键字**既是完整命令、又是更长命令的开头** ──────────
+            //
+            // 词库里只有 `weather` 属于这种情况：它本身是命令（`/weather clear`），
+            // 同时又是 `weather query` 的第一个词。
+            //
+            // 旧行为是直接进参数阶段，于是**从候选里永远点不到 `weather query`** ——
+            // 玩家只能靠手打 `/weather q` 猜出来（全量审计测试抓到的）。
+            //
+            // 这里把两条路都摆出来：点 `weather`（detail 写"继续填参数"）等于输入
+            // `weather ` + 空格，下一次补全就进参数阶段；点 `weather query` 就是那一层。
+            if (typed == exact.keyword) {
+                val deeper = progressiveSteps(typed)
+                if (deeper.isNotEmpty()) {
+                    return Result(
+                        stage = Stage.COMMAND_NAME,
+                        items = listOf(
+                            Item(value = exact.keyword, label = exact.keyword, detail = "继续填参数"),
+                        ) + deeper,
+                        replaceStart = replaceStart,
+                        replaceEnd = replaceEnd,
+                        // 与命令族那条同理：typed 已是完整关键字，不能再补前导空格
+                        prefix = "",
+                        prompt = "「${exact.keyword}」后面还能接子命令",
+                    )
+                }
+            }
+
             val firstParam = exact.params.firstOrNull()
             val all = firstParam?.let { suggestionsFor(exact, 0, "") } ?: emptyList()
             // ── 命令名与参数之间必须留一个空格 ────────────────────────────────
@@ -291,26 +318,40 @@ object CommandCompletion {
     }
 
     /**
-     * 命令名阶段的候选：英文前缀匹配的完整命令 + 多词命令的续写 + **中文名匹配**。
+     * 命令名阶段的候选：**多词命令按词逐层推进** + 单词命令的前缀匹配 + 中文名匹配。
      *
-     * 输入 `scoreboard players` 时：
-     *  * 完整命令候选 → `scoreboard players set` / `add` / `test`（这些以输入开头）；
-     *  * 续写候选     → 同样这三条（它们比输入长一个词，是"接着打下去"的形态）。
+     * ── 为什么必须是"逐层"，而不能 `keyword.startsWith(typed)` ────────────────
      *
-     * 输入中文（`粒子`、`传送`）时走 [CommandLibrary.matchByAlias]：
-     * 中文没有词边界，只能按"别名包含输入"来找；候选的**显示名是中文**、
-     * `value` 仍是英文关键字 —— 点一下插入的是 `particle`，不是"粒子"。
+     * 站长报的：手打 `/score` 时，候选里**一次性列出了 12 条**
+     * `scoreboard objectives add` / `scoreboard players set` … —— 因为这些关键字的
+     * 整条字符串确实都以 `score` 开头。可玩家此时只想打到 `scoreboard`，
+     * 后面该接 `objectives` 还是 `players` 得**下一步再选**。
+     *
+     * 这和游戏自带的 Tab 补全一致：`/scoreboard ` 只提示 `objectives` / `players`，
+     * 再下一层才提示 `add` / `list` / `remove` / `setdisplay`。
+     *
+     * 所以规则改成：
+     *  * 输入 `score`       → 只给 `scoreboard`
+     *  * 输入 `scoreboard`  → 只给 `scoreboard objectives` / `scoreboard players`
+     *  * 输入 `scoreboard p`（词打到一半）→ 只给 `scoreboard players`
+     *  * 输入 `scoreboard players` → 给 `… set` / `… add` / `… test` …（这一层就是完整命令）
+     *
+     * 中文名（`粒`、`计分板`）**不参与逐层推进**，仍然一次列出所有匹配项 ——
+     * 中文是"按意思找命令"，别名本身就是整条路径（`计分板目标 新建`），
+     * 玩家要的往往就是最深那一层，逼他点三次反而更烦。
      */
     private fun commandNameItems(typed: String): List<Item> {
-        val commands = CommandLibrary.all
-            .filter { typed.isEmpty() || it.keyword.startsWith(typed) }
-            .sortedBy { it.keyword }
-            .map { Item(value = it.keyword, label = it.keyword, detail = it.description) }
+        if (typed.isEmpty()) {
+            // 空输入是"浏览全部命令"，不受逐层规则约束。
+            return CommandLibrary.all
+                .sortedBy { it.keyword }
+                .map { Item(value = it.keyword, label = it.keyword, detail = it.description) }
+        }
 
-        if (typed.isEmpty()) return commands
+        val steps = progressiveSteps(typed)
 
         // 中文名匹配：混在同一个列表里，点进去都是英文关键字。
-        val seen = commands.map { it.value }.toHashSet()
+        val seen = steps.mapTo(HashSet()) { it.value }
         val byAlias = CommandLibrary.matchByAlias(typed)
             .mapNotNull { spec -> spec.takeIf { it.keyword !in seen } }
             .map { spec ->
@@ -321,36 +362,58 @@ object CommandCompletion {
                 )
             }
 
-        val continuations = continuationWords(typed)
-            .filter { it !in seen && byAlias.none { item -> item.value == it } }
-            .map { Item(value = it, label = it, detail = "继续输入") }
-
-        return (commands + byAlias + continuations).distinctBy { it.value }
+        return (steps + byAlias).distinctBy { it.value }
     }
 
     /**
-     * 给出能接在当前已输入词后面的"下一个词"。
+     * 算出"能接在当前输入后面的**下一层词**"。
      *
-     * 例：输入 `scoreboard` → 提示 `players`、`objectives`；
-     * 输入 `scoreboard players` → 提示 `set`、`add`、`test`。
+     * 逐条关键字的判断只看**词边界**：前 n-1 个词要求完全相等，最后一个词按前缀匹配
+     * （玩家可能正打到一半，`scoreboard p`）。
      *
-     * 返回的是**从行首开始的完整文本**（`scoreboard players`），
-     * 而不是单独一个词 —— 这样点击后替换整段，不用调用方再拼。
+     *  * 最后一个词还没打完 → 把**这一个词**补完（`scoreboard` → 给 `scoreboard players`）
+     *  * 最后一个词已经打完 → 再往前推一个词（`scoreboard players` → 给 `… set`）
+     *
+     * 已经输入完整关键字的（`scoreboard players set`）不在这里处理，
+     * 它在上游的 `exact` 分支就进参数阶段了。
      */
-    private fun continuationWords(typed: String): List<String> {
-        val nextWords = HashSet<String>()
+    private fun progressiveSteps(typed: String): List<Item> {
+        val typedWords = typed.split(' ')
+        // value → 该候选如果是完整命令，附上它的中文说明
+        val steps = LinkedHashMap<String, String>()
+
         CommandLibrary.all.forEach { spec ->
-            val words = spec.keyword.split(' ')
-            if (words.size < 2) return@forEach
-            // 把关键字按词逐级拼成前缀，检查是否与输入完全相等
-            for (i in 1 until words.size) {
-                val prefix = words.take(i).joinToString(" ")
-                if (prefix == typed) {
-                    nextWords.add(words.take(i + 1).joinToString(" "))
+            val keywordWords = spec.keyword.split(' ')
+            // 输入比关键字还长，不可能是它的前缀
+            if (typedWords.size > keywordWords.size) return@forEach
+
+            for (i in typedWords.indices) {
+                val typedWord = typedWords[i]
+                val keywordWord = keywordWords[i]
+                // 只有最后一个词允许半截；前面的词必须完整相等
+                val ok = if (i == typedWords.size - 1) {
+                    keywordWord.startsWith(typedWord)
+                } else {
+                    keywordWord == typedWord
                 }
+                if (!ok) return@forEach
             }
+
+            val lastTyped = typedWords.last()
+            val lastKeywordWord = keywordWords[typedWords.size - 1]
+            // 最后一个词只打了一半 → 先把这个词补完；已经打完 → 再进一个词
+            val partial = lastKeywordWord != lastTyped
+            val depth = if (partial) typedWords.size else typedWords.size + 1
+            if (depth > keywordWords.size) return@forEach
+
+            val step = keywordWords.take(depth).joinToString(" ")
+            // 这一层正好就是完整命令名 → 把说明带上，玩家能看出它是干什么的
+            steps[step] = if (depth == keywordWords.size) spec.description else ""
         }
-        return nextWords.sorted()
+
+        return steps.entries
+            .sortedBy { it.key }
+            .map { Item(value = it.key, label = it.key, detail = it.value) }
     }
 
     // =======================================================================
@@ -400,10 +463,40 @@ object CommandCompletion {
         }
 
         // 没匹配上时，再用"剥掉方括号的文本"兜一次（见 nameText 的说明）
-        val spec = match?.first
-            ?: CommandLibrary.match(input, nameText)
-            ?: return Result(Stage.UNKNOWN)
+        val matchedSpec = match?.first ?: CommandLibrary.match(input, nameText)
+        if (matchedSpec == null) {
+            // ── 命令名可能停在**多词命令的中间态** ──────────────────────────────
+            //
+            // 逐层补全之后，玩家点到 `scoreboard` 会得到 `/scoreboard `（带尾随空格），
+            // 此时 tokens 是 ["/scoreboard", ""]，`matchKeyword` 要求**逐词完全相等**，
+            // 一条 3 词关键字都匹配不上，`CommandLibrary.match` 也找不到叫 `scoreboard`
+            // 的单命令 —— 旧代码在这里直接返回 UNKNOWN，面板**一片空白**。
+            // 玩家刚点完一个候选就看到空列表，会以为补全坏了。
+            //
+            // `nameText` 仍是 `scoreboard`，按逐层规则还能给出下一层，所以转回命令名阶段。
+            // 同一处也修好了 `/score `（打到一半就打了空格）和 `/time q`（词打一半）：
+            // 这两类输入以前都是空白面板。
+            if (commandNameItems(nameText).isNotEmpty()) {
+                return completeCommandName(input, nameTokens)
+            }
+            return Result(Stage.UNKNOWN)
+        }
+        val spec = matchedSpec
         val keywordTokenCount = match?.second ?: spec.keyword.split(' ').size
+
+        // ── 当前 token 可能是**更长命令名**的一部分 ─────────────────────────
+        //
+        // `/weather q`：`weather` 本身是完整命令（所以上面没被判成"命令名没打完"），
+        // 但 `q` 不是它的参数，而是 `weather query` 的第二个词的开头。
+        // 旧代码会走进 weather 的参数阶段，然后按 `q` 过滤出 0 条 —— 面板空白。
+        //
+        // 只在"按命令名推进还有下一层"时转入命令名阶段；
+        // `/give @s dia` 这类参数输入不会命中（关键字 `give` 只有 1 个词，`dia` 推不出下一层）。
+        if (match != null && !trailingSpace && nameText != spec.keyword &&
+            progressiveSteps(nameText).isNotEmpty()
+        ) {
+            return completeCommandName(input, nameTokens)
+        }
 
         // ── 当前正在输入的那个参数下标：
         //  * 已经打了空格 → 前面的 token 都算"已填完的参数"

@@ -69,6 +69,183 @@ class CommandCompletionTest {
         assertTrue(values.none { it == "scoreboard objectives add" })
     }
 
+    // ── 逐层推进（站长报的：打 /score 一次列出 12 条 scoreboard）──────────────
+
+    @Test
+    fun `打半截首词时只给首词，不列出所有排列`() {
+        val values = complete("/score").items.map { it.value }
+        assertEquals(listOf("scoreboard"), values)
+        // 关键：不能把叶子命令一次列出来
+        assertTrue(
+            "不该列出叶子命令：$values",
+            values.none { it == "scoreboard objectives add" || it == "scoreboard players set" },
+        )
+    }
+
+    @Test
+    fun `打完首词时只给第二层`() {
+        val values = complete("/scoreboard").items.map { it.value }
+        assertEquals(listOf("scoreboard objectives", "scoreboard players"), values)
+    }
+
+    @Test
+    fun `第二层打完才给叶子命令`() {
+        val values = complete("/scoreboard objectives").items.map { it.value }
+        assertEquals(
+            listOf(
+                "scoreboard objectives add",
+                "scoreboard objectives list",
+                "scoreboard objectives remove",
+                "scoreboard objectives setdisplay",
+            ),
+            values,
+        )
+    }
+
+    @Test
+    fun `词打到一半时只给这个词本身`() {
+        val values = complete("/scoreboard p").items.map { it.value }
+        assertEquals(listOf("scoreboard players"), values)
+    }
+
+    @Test
+    fun `点完一层候选后带着空格还能继续下一层`() {
+        // 逐层补全后点 `scoreboard` 得到 `/scoreboard `（有尾随空格），
+        // 此时以前会返回 UNKNOWN 让面板一片空白。
+        val result = complete("/scoreboard ")
+        assertEquals(CommandCompletion.Stage.COMMAND_NAME, result.stage)
+        assertEquals(
+            listOf("scoreboard objectives", "scoreboard players"),
+            result.items.map { it.value },
+        )
+    }
+
+    @Test
+    fun `半截词也能推进到下一层`() {
+        assertEquals(listOf("time query"), complete("/time q").items.map { it.value })
+        // weather 既是独立命令、又是 weather query 的首词，也要能推进
+        assertEquals(listOf("weather query"), complete("/weather q").items.map { it.value })
+    }
+
+    @Test
+    fun `逐层点选能一路拼出完整命令`() {
+        var text = "/score"
+        var result = complete(text)
+        assertEquals(listOf("scoreboard"), result.items.map { it.value })
+        text = CommandCompletion.apply(text, result, result.items[0]).first
+        assertEquals("/scoreboard ", text)
+
+        result = complete(text)
+        assertEquals(
+            listOf("scoreboard objectives", "scoreboard players"),
+            result.items.map { it.value },
+        )
+        text = CommandCompletion.apply(text, result, result.items.first { it.value.endsWith("players") }).first
+        assertEquals("/scoreboard players ", text)
+
+        result = complete(text)
+        assertTrue(result.items.map { it.value }.contains("scoreboard players set"))
+        assertEquals(CommandCompletion.Stage.COMMAND_NAME, result.stage)
+    }
+
+    /**
+     * 全量审计：**每一条多词命令的每一层前缀**都不许跨层直出叶子。
+     *
+     * 这是"全量排查"的机器化版本 —— 以后新增多词命令（比如又加了 `execute if …`），
+     * 只要它违反了逐层规则，这条测试就会指名道姓地报出来，不用再靠人工发现。
+     */
+    @Test
+    fun `全量-多词命令每层前缀都不跨层`() {
+        val multiWord = CommandLibrary.all.filter { it.keyword.contains(' ') }
+        assertTrue("词库里应该有多词命令", multiWord.isNotEmpty())
+
+        val violations = mutableListOf<String>()
+        multiWord.forEach { spec ->
+            val words = spec.keyword.split(' ')
+            // 逐层检查：首词、前两词、前三词……（完整关键字走参数阶段，不在此列）
+            for (depth in 1 until words.size) {
+                val typed = words.take(depth).joinToString(" ")
+                val values = complete("/$typed").items.map { it.value }
+
+                if (values.isEmpty()) {
+                    violations += "「/$typed」没有任何候选（应给出下一层）"
+                    continue
+                }
+                // 比 typed 深一层以上的候选 = 跨层
+                val tooDeep = values.filter { v -> v.split(' ').size > depth + 1 }
+                if (tooDeep.isNotEmpty()) {
+                    violations += "「/$typed」跨层直出：$tooDeep"
+                }
+            }
+        }
+        assertTrue("逐层推进被违反：\n" + violations.joinToString("\n"), violations.isEmpty())
+    }
+
+    /**
+     * 全量审计：**每条多词命令的首词打一半**时，候选只能是「一个词」。
+     *
+     * 站长报的就是这一类：`/score` 应该只给 `scoreboard`。
+     */
+    @Test
+    fun `全量-首词打一半时只给首词`() {
+        val multiWord = CommandLibrary.all.filter { it.keyword.contains(' ') }
+        val violations = mutableListOf<String>()
+
+        multiWord.forEach { spec ->
+            val firstWord = spec.keyword.substringBefore(' ')
+            for (cut in 2 until firstWord.length) {
+                val typed = firstWord.substring(0, cut)
+                val values = complete("/$typed").items.map { it.value }
+                val tooDeep = values.filter { it.split(' ').size > 1 }
+                if (tooDeep.isNotEmpty()) {
+                    violations += "「/$typed」给出了多词候选：${tooDeep.distinct()}"
+                }
+            }
+        }
+        assertTrue("首词半截时跨层了：\n" + violations.distinct().joinToString("\n"), violations.isEmpty())
+    }
+
+    /**
+     * 全量审计：**逐层走完每一条多词命令**，最终必须能到达它本身。
+     *
+     * 防的是"某一层根本点不到"—— 比如关键字写成 `a b c` 但 `a b` 不给候选，
+     * 玩家就永远进不去那条命令。
+     */
+    @Test
+    fun `全量-每一条多词命令都能逐层点到`() {
+        val multiWord = CommandLibrary.all.filter { it.keyword.contains(' ') }
+        val unreachable = mutableListOf<String>()
+
+        multiWord.forEach { spec ->
+            val words = spec.keyword.split(' ')
+            var typed = ""
+            var reached = false
+            for (depth in 1..words.size) {
+                // 从上一层开始，按"下一步"模拟点选
+                val candidates = if (depth == 1) {
+                    complete("/" + words[0].take(3)).items
+                } else {
+                    complete("/$typed").items
+                }
+                val next = candidates.firstOrNull { it.value == words.take(depth).joinToString(" ") }
+                if (next == null) {
+                    unreachable += "${spec.keyword}（卡在第 $depth 层：/$typed 给不出 '${words.take(depth).joinToString(" ")}'）"
+                    break
+                }
+                typed = next.value
+                if (depth == words.size) reached = true
+            }
+            if (!reached) {
+                // 完整关键字应该走 exact 分支进参数阶段 —— 单独确认一次
+                val full = complete("/${spec.keyword}")
+                if (full.matchedCommand?.keyword != spec.keyword) {
+                    unreachable += "${spec.keyword}（完整输入后没进入参数阶段）"
+                }
+            }
+        }
+        assertTrue("有命令点不到：\n" + unreachable.joinToString("\n"), unreachable.isEmpty())
+    }
+
     @Test
     fun `命令名与候选的替换范围覆盖整段输入不含斜杠`() {
         val result = complete("/g")
