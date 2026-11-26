@@ -48,6 +48,16 @@ const SUGGEST = {
   sounds: 'Suggest.sounds',
   gameModes: 'Suggest.gameModes',
   gamerules: 'Suggest.gamerules',
+
+  // 逆向补充表（「命令助手 1.2.14」的 versionPack enums，见 tools/suggest/gen-cmdlib-terms.mjs）。
+  lootTools: 'Suggest.lootTools',
+  summonableEntities: 'Suggest.summonableEntities',
+  lootTables: 'Suggest.lootTables',
+  entityFamilies: 'Suggest.entityFamilies',
+  biomes: 'Suggest.biomes',
+  fogs: 'Suggest.fogs',
+  musics: 'Suggest.musics',
+  damageCauses: 'Suggest.damageCauses',
 };
 
 /** 内联候选（与语言文件无关的固定值）。 */

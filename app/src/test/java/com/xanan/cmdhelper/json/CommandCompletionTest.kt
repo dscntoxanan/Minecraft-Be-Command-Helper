@@ -549,6 +549,30 @@ class CommandCompletionTest {
         assertTrue(values.contains("armor_stand"))
     }
 
+    // ── 逆向补充的词表（来自 com.xero.ca「命令助手」1.2.14 的 versionPack enums）──
+    // 数据由 tools/suggest/gen-cmdlib-terms.mjs 生成到 SuggestCmdLib.kt。
+    // 这几条只验证「参数确实挂上了词表」，不校验词表内容是否最新（那是数据更新的事）。
+
+    @Test
+    fun `fog 提示迷雾 ID`() {
+        assertLabel("/fog @a push ", "minecraft:fog_crimson_forest", "绯红森林")
+    }
+
+    @Test
+    fun `music 提示曲目`() {
+        assertLabel("/music play ", "music.game", "生存模式背景音乐")
+    }
+
+    @Test
+    fun `damage 提示伤害类型`() {
+        assertLabel("/damage @s 1 ", "fall", "摔落或末影珍珠")
+    }
+
+    @Test
+    fun `loot 提示战利品表`() {
+        assertLabel("/loot give @s loot ", "chests/simple_dungeon", "地牢宝箱")
+    }
+
     @Test
     fun `参数填满后不再给候选`() {
         // gamemode 只有两个参数，都填完后不该继续提示

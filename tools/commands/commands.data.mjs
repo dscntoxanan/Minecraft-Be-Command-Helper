@@ -515,6 +515,9 @@ variant('effect', '给予或清除状态效果', CAT.entity, [
 ]);
 
 variant('summon', '生成一个实体', CAT.entity, [
+  // 用 Suggest.entities 而不是 cmdlib 的 summonable_entity：后者只有纯官方译名，
+  // 而本项目的显示名约定是「官方译名（俗名）」（见 CommandCompletionTest
+  // 「俗名也写在显示名里」），且 204 项会把 zombie 这类 z 开头的挤出补全面板。
   { k: 'entity', n: '实体 ID', s: 'entities' },
   { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
   { k: 'yRot', n: '水平朝向', r: false, h: '如 90 或 ~' },
@@ -540,7 +543,7 @@ tpl('kill', '清除实体（对自己用等于自杀）', CAT.entity, [
 tpl('damage', '对实体造成指定类型与数值的伤害', CAT.entity, [
   { k: 'target', n: '目标', t: 'selector', d: '@s' },
   { k: 'amount', n: '伤害值', t: 'number', d: '1' },
-  { k: 'cause', n: '伤害类型', r: false, d: 'none', h: '如 none / fall / fire / drowning / magic' },
+  { k: 'cause', n: '伤害类型', r: false, d: 'none', s: 'damageCauses', h: '如 none / fall / fire / drowning / magic' },
 ], 'damage {target} {amount} {{cause}}');
 
 variant('tag', '给实体加标签 / 移除标签（做条件判断的基础）', CAT.entity, [
@@ -711,7 +714,7 @@ variant('camera', '控制玩家镜头（运镜 / 淡入淡出 / 视角绑定，�
 variant('fog', '给玩家套用 / 移除迷雾（做气氛）', CAT.fx, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'mode', n: '操作', t: 'choice', d: 'push', c: ['push', 'delete'], h: 'push = 套用迷雾；delete = 按标识移除' },
-  { k: 'fogId', n: '迷雾 ID', r: false, h: '如 minecraft:fog_crimson_forest；push 时必填' },
+  { k: 'fogId', n: '迷雾 ID', r: false, s: 'fogs', h: 'push 时必填' },
   { k: 'userId', n: '自定义标识', h: '自己起的名字，移除时按它来找；两端都要填' },
 ], [
   { require: { mode: 'delete' }, text: 'fog {target} delete {userId}' },
@@ -735,7 +738,7 @@ tpl('stopsound', '停止正在播放的音效', CAT.fx, [
 ], 'stopsound {player}');
 
 tpl('music play', '播放背景音乐', CAT.fx, [
-  { k: 'track', n: '曲目', h: '如 music.game、music.overworld' },
+  { k: 'track', n: '曲目', s: 'musics', h: '如 music.game、music.overworld' },
   { k: 'volume', n: '音量', t: 'number', r: false, d: '1' },
   { k: 'fadeSeconds', n: '淡入秒数', t: 'number', r: false, d: '1' },
   { k: 'repeatMode', n: '循环方式', t: 'choice', r: false, d: 'play_once', c: ['play_once', 'loop'] },
@@ -751,7 +754,7 @@ tpl('music volume', '调整音乐音量', CAT.fx, [
 
 // 维基 BE：`music queue <trackName> [volume] [fadeSeconds] [repeatMode]`
 tpl('music queue', '把一首曲目排进播放队列', CAT.fx, [
-  { k: 'track', n: '曲目', d: 'music.game', h: '如 music.game、music.overworld' },
+  { k: 'track', n: '曲目', d: 'music.game', s: 'musics', h: '如 music.game、music.overworld' },
   { k: 'volume', n: '音量', t: 'number', r: false, d: '1' },
   { k: 'fadeSeconds', n: '淡入秒数', t: 'number', r: false, d: '1' },
   { k: 'repeatMode', n: '循环方式', t: 'choice', r: false, d: 'play_once', c: ['play_once', 'loop'] },
@@ -1111,11 +1114,12 @@ variant('loot', '把战利品表的内容给玩家 / 塞进容器 / 掉到地上
   { k: 'player', n: '玩家', t: 'selector', r: false, d: '@s', h: 'give 时用' },
   { k: 'x', n: 'X', r: false, d: '~' }, { k: 'y', n: 'Y', r: false, d: '~' }, { k: 'z', n: 'Z', r: false, d: '~' },
   { k: 'sourceMode', n: '来源', t: 'choice', d: 'loot', c: ['loot', 'kill', 'mine'] },
-  { k: 'table', n: '战利品表', r: false, d: 'minecraft:chests/simple_dungeon', h: '如 minecraft:chests/simple_dungeon' },
+  { k: 'table', n: '战利品表', r: false, d: 'minecraft:chests/simple_dungeon', s: 'lootTables' },
+  { k: 'tool', n: '工具', r: false, s: 'lootTools', h: '仅 mine 用：挖方块时当作手持工具' },
   { k: 'entity', n: '实体', t: 'selector', r: false, d: '@e', h: 'source 选 kill 时填' },
 ], [
   { require: { sourceMode: 'kill' }, text: 'loot {targetMode} {player} kill {entity}' },
-  { require: { sourceMode: 'mine' }, text: 'loot {targetMode} {player} mine {x} {y} {z}' },
+  { require: { sourceMode: 'mine' }, text: 'loot {targetMode} {player} mine {x} {y} {z} {{tool}}' },
   { require: { targetMode: 'give' }, text: 'loot give {player} loot {table}' },
   { require: ['x'], text: 'loot {targetMode} {x} {y} {z} loot {table}' },
   { text: '' },

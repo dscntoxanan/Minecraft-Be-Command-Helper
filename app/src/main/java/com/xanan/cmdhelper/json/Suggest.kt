@@ -323,6 +323,34 @@ object Suggest {
     /** 音效（对应 /playsound 的第一个参数）。 */
     val sounds: List<Term> get() = SuggestSounds.sounds
 
+    // ── 逆向补充表 ──────────────────────────────────────────────────────────
+    // 来自「命令助手 1.2.14」的 versionPack 枚举（见 SuggestCmdLib）。
+    // 这些类别现有词表**完全没有**，所以整类收进来，不与上面重复。
+
+    /** 战利品表工具项（/loot 的 tool 参数），带 minecraft: 前缀。 */
+    val lootTools: List<Term> get() = SuggestCmdLib.lootTools
+
+    /** 可召唤实体（/summon）。 */
+    val summonableEntities: List<Term> get() = SuggestCmdLib.summonableEntities
+
+    /** 战利品表（/loot ... loot <表>）。 */
+    val lootTables: List<Term> get() = SuggestCmdLib.lootTables
+
+    /** 实体族（选择器里的 family= 参数）。 */
+    val entityFamilies: List<Term> get() = SuggestCmdLib.entityFamilies
+
+    /** 生物群系（/locate biome）。 */
+    val biomes: List<Term> get() = SuggestCmdLib.biomes
+
+    /** 迷雾 ID（/fog ... push|pop|remove），带 minecraft: 前缀。 */
+    val fogs: List<Term> get() = SuggestCmdLib.fogs
+
+    /** 音乐曲目（/music play 的第一个参数）。 */
+    val musics: List<Term> get() = SuggestCmdLib.musics
+
+    /** 伤害类型（/damage 的 cause 参数）。 */
+    val damageCauses: List<Term> get() = SuggestCmdLib.damageCauses
+
     /**
      * **能 /give 的全部 ID** = 物品 ∪ 方块。
      *

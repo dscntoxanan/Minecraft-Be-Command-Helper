@@ -1689,7 +1689,9 @@ object CommandLibrary {
                     label = "伤害类型",
                     required = false,
                     defaultValue = "none",
-                    hint = "如 none / fall / fire / drowning / magic"
+                    hint = "如 none / fall / fire / drowning / magic",
+                    suggestions = Suggest.damageCauses.map { it.id },
+                    suggestionLabels = Suggest.damageCauses.map { it.name }
                 ),
             )
         ) { v ->
@@ -2348,7 +2350,9 @@ object CommandLibrary {
                     key = "fogId",
                     label = "迷雾 ID",
                     required = false,
-                    hint = "如 minecraft:fog_crimson_forest；push 时必填"
+                    hint = "push 时必填",
+                    suggestions = Suggest.fogs.map { it.id },
+                    suggestionLabels = Suggest.fogs.map { it.name }
                 ),
                 CommandParam(
                     key = "userId",
@@ -2463,7 +2467,9 @@ object CommandLibrary {
                 CommandParam(
                     key = "track",
                     label = "曲目",
-                    hint = "如 music.game、music.overworld"
+                    hint = "如 music.game、music.overworld",
+                    suggestions = Suggest.musics.map { it.id },
+                    suggestionLabels = Suggest.musics.map { it.name }
                 ),
                 CommandParam(
                     key = "volume",
@@ -2545,7 +2551,9 @@ object CommandLibrary {
                     key = "track",
                     label = "曲目",
                     defaultValue = "music.game",
-                    hint = "如 music.game、music.overworld"
+                    hint = "如 music.game、music.overworld",
+                    suggestions = Suggest.musics.map { it.id },
+                    suggestionLabels = Suggest.musics.map { it.name }
                 ),
                 CommandParam(
                     key = "volume",
@@ -4047,7 +4055,16 @@ object CommandLibrary {
                     label = "战利品表",
                     required = false,
                     defaultValue = "minecraft:chests/simple_dungeon",
-                    hint = "如 minecraft:chests/simple_dungeon"
+                    suggestions = Suggest.lootTables.map { it.id },
+                    suggestionLabels = Suggest.lootTables.map { it.name }
+                ),
+                CommandParam(
+                    key = "tool",
+                    label = "工具",
+                    required = false,
+                    hint = "仅 mine 用：挖方块时当作手持工具",
+                    suggestions = Suggest.lootTools.map { it.id },
+                    suggestionLabels = Suggest.lootTools.map { it.name }
                 ),
                 CommandParam(
                     key = "entity",
@@ -4068,7 +4085,8 @@ object CommandLibrary {
             if (v.vOr("sourceMode", "") == "mine") {
                 if (!(v.v("targetMode").isNotEmpty() && v.v("player").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("loot")
-                sb.append(" ").append(v.v("targetMode") + " " + v.v("player") + " mine " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
+                sb.append(" ").append(v.v("targetMode") + " " + v.v("player") + " mine " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " ")
+                if (v.v("tool").isNotEmpty()) sb.append(" ").append(v.v("tool"))
                 return@CommandSpec sb.toString()
             }
             if (v.vOr("targetMode", "") == "give") {
