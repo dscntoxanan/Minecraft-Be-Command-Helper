@@ -144,7 +144,7 @@ function splitTemplate(text, command) {
   //   {key} / {key|默认}   普通取值
   //   key                  裸 key（只在可选段里出现）
   //   {@json:key}          取值并做 JSON 字符串转义
-  return segs.map((seg) => {
+  const mapped = segs.map((seg) => {
     const parts = [];
     const re = seg.optional
       ? /\{(@json:)?([A-Za-z0-9_]+)(?:\|([^}]*))?\}|([A-Za-z0-9_]+)/g
@@ -166,6 +166,20 @@ function splitTemplate(text, command) {
     if (last < seg.raw.length) parts.push({ kind: 'lit', text: seg.raw.slice(last) });
     return { optional: seg.optional, parts };
   });
+
+  // 段与段之间统一由 emitTemplate 的 append(" ") 补空格，所以非 optional 段
+  // 尾部残留的字面空格必须剥掉 —— 否则 `gamerule {rule} {{value}}` 会拼出
+  // `gamerule keepInventory  true`（双空格）。只有模板里出现 `{{...}}` 才会分段，
+  // 所以普通的单段模板完全不受影响。
+  for (let s = 0; s < mapped.length - 1; s++) {
+    const parts = mapped[s].parts;
+    const tail = parts[parts.length - 1];
+    if (tail && tail.kind === 'lit') {
+      tail.text = tail.text.replace(/ +$/, '');
+      if (tail.text === '') parts.pop();
+    }
+  }
+  return mapped;
 }
 
 /** 生成渲染一条模板的 Kotlin 语句块。 */

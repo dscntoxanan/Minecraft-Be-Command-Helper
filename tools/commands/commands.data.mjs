@@ -167,6 +167,25 @@ export const COMMAND_CN = {
   toggledownfall: '切换天气',
   transfer: '转移服务器',
   worldbuilder: '世界建造者 / 编辑受限方块',
+
+  // 1.20 补齐（来源：命令助手 1.2.14 解密的 cmdlib）
+  blockdata: '方块数据 / 方块 NBT',
+  entitydata: '实体数据 / 实体 NBT',
+  gettopsolidblock: '查询顶部方块 / 顶部方块',
+  defaultgamemode: '默认游戏模式 / 默认模式',
+  globalpause: '全局暂停',
+  getspawnpoint: '查询出生点',
+  position: '坐标显示 / 开关坐标',
+  closechat: '关闭聊天窗口 / 关闭聊天',
+  getlocalplayername: '本地玩家名',
+  getchunks: '区块列表 / 已加载区块',
+  itemswithtag: '带标签的物品',
+  tagsfromitem: '物品上的标签',
+  'bossbar add': 'Boss 血条 / 创建血条',
+  'bossbar set': 'Boss 血条 / 修改属性',
+  'bossbar remove': 'Boss 血条 / 删除血条',
+  'bossbar list': 'Boss 血条 / 列出血条',
+  trigger: '触发器 / 玩家自触发',
 };
 
 const commands = [];
@@ -215,11 +234,24 @@ tpl('tellraw', '给玩家发送一条 JSON 消息（聊天栏）', CAT.text, [
   { k: 'json', n: 'JSON 组件', t: 'json' },
 ], 'tellraw {target} {json}', { variantNote: 'JSON（可上色）' });
 
-tpl('title', '显示普通文本标题（不支持样式，要颜色请用 titleraw）', CAT.text, [
+variant('title', '显示普通文本标题（不支持样式，要颜色请用 titleraw）', CAT.text, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'position', n: '显示位置', t: 'choice', d: 'title', c: ['title', 'subtitle', 'actionbar'] },
-  { k: 'text', n: '文本', t: 'long' },
-], 'title {target} {position} {text}', {
+  { k: 'action', n: '操作', t: 'choice', d: 'show', c: ['show', 'times', 'clear', 'reset'], h: 'show = 直接显示后面的文本；times = 设置淡入停留淡出；clear / reset 不需要文本' },
+  { k: 'text', n: '文本', t: 'long', r: false, h: 'show 模式下必填；times / clear / reset 不需要' },
+  { k: 'fadeIn', n: '淡入（tick）', t: 'number', r: false, d: '10' },
+  { k: 'stay', n: '停留（tick）', t: 'number', r: false, d: '70' },
+  { k: 'fadeOut', n: '淡出（tick）', t: 'number', r: false, d: '20' },
+], [
+  // 与 titleraw 同一套写法：clear / reset / times **都不带位置参数**，
+  // 位置（title / subtitle / actionbar）只在 show 时出现。
+  { require: { action: 'clear' }, text: 'title {target} clear' },
+  { require: { action: 'reset' }, text: 'title {target} reset' },
+  { require: { action: 'times' }, text: 'title {target} times {fadeIn|10} {stay|70} {fadeOut|20}' },
+  { require: ['text'], text: 'title {target} {position} {text}' },
+  // 没填文本就不生成 —— `title @a title` 单独一条是无效命令
+  { text: '' },
+], {
   alternatives: ['titleraw'],
   variantNote: '纯文本',
 });
@@ -735,7 +767,8 @@ tpl('camerashake stop', '停止镜头抖动', CAT.fx, [
 
 tpl('stopsound', '停止正在播放的音效', CAT.fx, [
   { k: 'player', n: '玩家', t: 'selector', d: '@a' },
-], 'stopsound {player}');
+  { k: 'sound', n: '声音 ID', s: 'sounds', r: false, h: '留空 = 停掉该玩家身上所有声音' },
+], 'stopsound {player}{{sound}}');
 
 tpl('music play', '播放背景音乐', CAT.fx, [
   { k: 'track', n: '曲目', s: 'musics', h: '如 music.game、music.overworld' },
@@ -801,11 +834,17 @@ tpl('spreadplayers', '把实体随机散布在一片区域里（做小游戏开�
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
 ], 'spreadplayers {x} {z} {spreadDistance} {maxRange} {target}');
 
-tpl('inputpermission', '开关玩家的移动 / 视角输入（做剧情锁操作）', CAT.player, [
+variant('inputpermission', '开关或查询玩家的移动 / 视角输入（做剧情锁操作）', CAT.player, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'permission', n: '权限项', t: 'choice', d: 'movement', c: ['movement', 'camera'] },
+  { k: 'action', n: '操作', t: 'choice', d: 'set', c: ['set', 'query'], h: 'query = 只查询当前状态' },
   { k: 'state', n: '状态', t: 'choice', d: 'disabled', c: ['enabled', 'disabled'] },
-], 'inputpermission set {target} {permission} {state}');
+], [
+  // query 时不写状态（状态只对 set 有意义）
+  { require: { action: 'query' }, text: 'inputpermission query {target} {permission}' },
+  { require: ['target', 'permission', 'state'], text: 'inputpermission set {target} {permission} {state}' },
+  { text: 'inputpermission query @a movement' },
+]);
 
 // ⚠️ `team` 是 **Java 版专有**（维基 Commands/team 页首标 {{exclusive|java}}），
 //     基岩版没有这条命令。曾经照 Java 写过 team add/join/remove/list/empty/modify 六条，
@@ -1287,6 +1326,91 @@ tpl('transfer', '把玩家转移到另一台服务器', CAT.player, [
 
 // ── 世界建造者 ────────────────────────────────────────────────────────────
 tpl('worldbuilder', '切换世界建造者模式（可编辑受限方块）', CAT.world, [], 'worldbuilder');
+
+// ══════════════════════════════════════════════════════════════════════════
+// 1.20 补齐（来源：命令助手 1.2.14 解密的 cmdlib，那批命令只有中文描述、
+//   没有参数结构，参数按基岩版官方语法手写。教育版 / 服务端专有的已剔除。）
+// ══════════════════════════════════════════════════════════════════════════
+
+// ── 方块数据标签 ──────────────────────────────────────────────────────────
+tpl('blockdata', '修改方块的数据标签', CAT.world, [
+  { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
+  { k: 'data', n: '数据标签', t: 'long', h: '如告示牌 {"Text":"你好"}；内容里带空格时请自己加双引号' },
+], 'blockdata {x} {y} {z} {data}');
+
+// ── 实体数据标签 ──────────────────────────────────────────────────────────
+tpl('entitydata', '修改实体的数据标签', CAT.entity, [
+  { k: 'target', n: '目标', t: 'selector', d: '@e' },
+  { k: 'data', n: '数据标签', t: 'long', h: '如 {"Health":10}；内容里带空格时请自己加双引号' },
+], 'entitydata {target} {data}');
+
+// ── 顶部实体方块 ──────────────────────────────────────────────────────────
+tpl('gettopsolidblock', '会获得特定位置下方的顶部非空气方块的位置', CAT.world, [
+  { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
+], 'gettopsolidblock {x} {y} {z}');
+
+// ── 默认游戏模式 ──────────────────────────────────────────────────────────
+tpl('defaultgamemode', '设置默认的游戏模式', CAT.player, [
+  { k: 'mode', n: '游戏模式', t: 'choice', d: 'survival', c: ['survival', 'creative', 'adventure', 'spectator'] },
+], 'defaultgamemode {mode}');
+
+// ── 全游戏暂停 ────────────────────────────────────────────────────────────
+tpl('globalpause', '设置或取得所有玩家的全游戏暂停状态', CAT.world, [
+  { k: 'mode', n: '暂停', t: 'choice', d: 'true', c: ['true', 'false'], h: 'true = 暂停，false = 继续' },
+], 'globalpause {mode}');
+
+// ── 出生点查询 ────────────────────────────────────────────────────────────
+tpl('getspawnpoint', '获取特定玩家的生成位置', CAT.player, [
+  { k: 'target', n: '玩家', t: 'selector', d: '@s' },
+], 'getspawnpoint {target}');
+
+// ── 无参的几条 ────────────────────────────────────────────────────────────
+tpl('position', '打开/关闭玩家的坐标', CAT.player, [], 'position');
+
+tpl('closechat', '会关闭本地玩家打开状态下的聊天窗口', CAT.text, [], 'closechat');
+
+tpl('getlocalplayername', '返回本地玩家名称', CAT.text, [], 'getlocalplayername');
+
+tpl('getchunks', '获取已加载的区块列表', CAT.world, [], 'getchunks');
+
+// ── 标签与物品 ────────────────────────────────────────────────────────────
+tpl('itemswithtag', '列出具有给定标记的所有项目', CAT.item, [
+  { k: 'tag', n: '标记', h: '如 custom:sword' },
+], 'itemswithtag {tag}');
+
+tpl('tagsfromitem', '列出与给定项目关联的所有标记', CAT.item, [
+  { k: 'item', n: '物品 ID', s: 'items' },
+], 'tagsfromitem {item}');
+
+// ── Boss 血条（4 个子命令拆开，与 structure save / music play 同一风格）──────
+tpl('bossbar add', '创建和修改 Boss 条', CAT.text, [
+  { k: 'id', n: '血条 ID', d: 'mybar', h: '自定义标识，后面 set / remove 要用同一个' },
+  { k: 'name', n: '显示名', t: 'long', d: '{"text":"Boss"}', h: 'JSON 文本，如 {"text":"末影龙"}；带空格时自己加双引号' },
+], 'bossbar add {id} {name}');
+
+tpl('bossbar set', '修改 Boss 血条的属性', CAT.text, [
+  { k: 'id', n: '血条 ID', d: 'mybar' },
+  { k: 'property', n: '属性', t: 'choice', d: 'name', c: ['name', 'color', 'style', 'value', 'max', 'visible', 'players'], h: 'name = 显示名；color = red/blue/green/yellow/purple/white/pink；style = solid/segmented_6/segmented_10/segmented_12/segmented_20；value / max = 数字；visible = true/false；players = 选择器' },
+  { k: 'value', n: '值' },
+], 'bossbar set {id} {property} {value}');
+
+tpl('bossbar remove', '删除一条 Boss 血条', CAT.text, [
+  { k: 'id', n: '血条 ID', d: 'mybar' },
+], 'bossbar remove {id}');
+
+tpl('bossbar list', '列出所有 Boss 血条', CAT.text, [], 'bossbar list');
+
+// ── 触发器（计分板驱动的玩家自触发命令）──────────────────────────────────────
+variant('trigger', '设置触发器以供激活', CAT.score, [
+  { k: 'objective', n: '目标名', d: '我的触发器', h: '必须是 trigger 类型的目标' },
+  { k: 'mode', n: '操作', t: 'choice', r: false, c: ['add', 'set'], h: '留空 = 直接激活（清零）' },
+  { k: 'value', n: '数值', t: 'number', r: false, h: '配合 add / set 使用' },
+], [
+  { require: ['mode', 'value'], text: 'trigger {objective} {mode} {value}' },
+  { require: ['mode'], text: 'trigger {objective} {mode}' },
+  { require: ['objective'], text: 'trigger {objective}' },
+  { text: 'trigger 我的触发器' },
+]);
 
 // 把中文名挂到每条命令上。
 // 放在最后统一做，而不是在 72 处定义里各写一遍 —— 那样漏一条都不会被发现，

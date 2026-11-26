@@ -335,16 +335,68 @@ object CommandLibrary {
                     choices = listOf("title", "subtitle", "actionbar")
                 ),
                 CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "show",
+                    choices = listOf("show", "times", "clear", "reset"),
+                    hint = "show = 直接显示后面的文本；times = 设置淡入停留淡出；clear / reset 不需要文本"
+                ),
+                CommandParam(
                     key = "text",
                     label = "文本",
-                    type = ParamType.LONG_TEXT
+                    type = ParamType.LONG_TEXT,
+                    required = false,
+                    hint = "show 模式下必填；times / clear / reset 不需要"
+                ),
+                CommandParam(
+                    key = "fadeIn",
+                    label = "淡入（tick）",
+                    type = ParamType.NUMBER,
+                    required = false,
+                    defaultValue = "10"
+                ),
+                CommandParam(
+                    key = "stay",
+                    label = "停留（tick）",
+                    type = ParamType.NUMBER,
+                    required = false,
+                    defaultValue = "70"
+                ),
+                CommandParam(
+                    key = "fadeOut",
+                    label = "淡出（tick）",
+                    type = ParamType.NUMBER,
+                    required = false,
+                    defaultValue = "20"
                 ),
             )
         ) { v ->
-            if (!(v.v("target").isNotEmpty() && v.v("position").isNotEmpty() && v.v("text").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("title")
-            sb.append(" ").append(v.v("target") + " " + v.v("position") + " " + v.v("text"))
-            return@CommandSpec sb.toString()
+            if (v.vOr("action", "") == "clear") {
+                if (!(v.v("target").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("title")
+                sb.append(" ").append(v.v("target") + " clear")
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "reset") {
+                if (!(v.v("target").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("title")
+                sb.append(" ").append(v.v("target") + " reset")
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "times") {
+                if (!(v.v("target").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("title")
+                sb.append(" ").append(v.v("target") + " times " + v.vOr("fadeIn", "10") + " " + v.vOr("stay", "70") + " " + v.vOr("fadeOut", "20"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.v("text").isNotEmpty()) {
+                if (!(v.v("target").isNotEmpty() && v.v("position").isNotEmpty() && v.v("text").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("title")
+                sb.append(" ").append(v.v("target") + " " + v.v("position") + " " + v.v("text"))
+                return@CommandSpec sb.toString()
+            }
+            return@CommandSpec null
         },
 
         CommandSpec(
@@ -556,22 +608,18 @@ object CommandLibrary {
             if (v.vOr("kind", "") == "block") {
                 if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("item").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("replaceitem")
-                sb.append(" ").append("block " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " slot.container " + v.vOr("slotId", "0") + " " + v.v("item") + " ")
+                sb.append(" ").append("block " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " slot.container " + v.vOr("slotId", "0") + " " + v.v("item"))
                 if (v.v("amount").isNotEmpty()) sb.append(" ").append(v.v("amount"))
-                sb.append(" ")
                 if (v.v("data").isNotEmpty()) sb.append(" ").append(v.v("data"))
-                sb.append(" ")
                 if (v.v("components").isNotEmpty()) sb.append(" ").append(v.v("components"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("target").isNotEmpty() && v.v("slotType").isNotEmpty() && v.v("item").isNotEmpty()) {
                 if (!(v.v("target").isNotEmpty() && v.v("slotType").isNotEmpty() && v.v("item").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("replaceitem")
-                sb.append(" ").append("entity " + v.v("target") + " " + v.v("slotType") + " " + v.vOr("slotId", "0") + " " + v.v("item") + " ")
+                sb.append(" ").append("entity " + v.v("target") + " " + v.v("slotType") + " " + v.vOr("slotId", "0") + " " + v.v("item"))
                 if (v.v("amount").isNotEmpty()) sb.append(" ").append(v.v("amount"))
-                sb.append(" ")
                 if (v.v("data").isNotEmpty()) sb.append(" ").append(v.v("data"))
-                sb.append(" ")
                 if (v.v("components").isNotEmpty()) sb.append(" ").append(v.v("components"))
                 return@CommandSpec sb.toString()
             }
@@ -654,7 +702,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("objective").isNotEmpty() && v.v("criteria").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("scoreboard objectives add")
-            sb.append(" ").append(v.v("objective") + " " + v.v("criteria") + " ")
+            sb.append(" ").append(v.v("objective") + " " + v.v("criteria"))
             if (v.v("display").isNotEmpty()) sb.append(" ").append(v.v("display"))
             return@CommandSpec sb.toString()
         },
@@ -841,7 +889,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("player").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("scoreboard players reset")
-            sb.append(" ").append(v.v("player") + " ")
+            sb.append(" ").append(v.v("player"))
             if (v.v("objective").isNotEmpty()) sb.append(" ").append(v.v("objective"))
             return@CommandSpec sb.toString()
         },
@@ -1020,14 +1068,14 @@ object CommandLibrary {
             if (v.v("block").isNotEmpty() && v.v("states").isNotEmpty()) {
                 if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("block").isNotEmpty() && v.v("states").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("setblock")
-                sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("block") + " " + v.v("states") + " ")
+                sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("block") + " " + v.v("states"))
                 if (v.v("mode").isNotEmpty()) sb.append(" ").append(v.v("mode"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("block").isNotEmpty()) {
                 if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("block").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("setblock")
-                sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("block") + " ")
+                sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("block"))
                 if (v.v("mode").isNotEmpty()) sb.append(" ").append(v.v("mode"))
                 return@CommandSpec sb.toString()
             }
@@ -1099,14 +1147,14 @@ object CommandLibrary {
             if (v.v("block").isNotEmpty() && v.v("states").isNotEmpty()) {
                 if (!(v.v("x1").isNotEmpty() && v.v("y1").isNotEmpty() && v.v("z1").isNotEmpty() && v.v("x2").isNotEmpty() && v.v("y2").isNotEmpty() && v.v("z2").isNotEmpty() && v.v("block").isNotEmpty() && v.v("states").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("fill")
-                sb.append(" ").append(v.v("x1") + " " + v.v("y1") + " " + v.v("z1") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2") + " " + v.v("block") + " " + v.v("states") + " ")
+                sb.append(" ").append(v.v("x1") + " " + v.v("y1") + " " + v.v("z1") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2") + " " + v.v("block") + " " + v.v("states"))
                 if (v.v("mode").isNotEmpty()) sb.append(" ").append(v.v("mode"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("block").isNotEmpty()) {
                 if (!(v.v("x1").isNotEmpty() && v.v("y1").isNotEmpty() && v.v("z1").isNotEmpty() && v.v("x2").isNotEmpty() && v.v("y2").isNotEmpty() && v.v("z2").isNotEmpty() && v.v("block").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("fill")
-                sb.append(" ").append(v.v("x1") + " " + v.v("y1") + " " + v.v("z1") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2") + " " + v.v("block") + " ")
+                sb.append(" ").append(v.v("x1") + " " + v.v("y1") + " " + v.v("z1") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2") + " " + v.v("block"))
                 if (v.v("mode").isNotEmpty()) sb.append(" ").append(v.v("mode"))
                 return@CommandSpec sb.toString()
             }
@@ -1413,7 +1461,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("rule").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("gamerule")
-            sb.append(" ").append(v.v("rule") + " ")
+            sb.append(" ").append(v.v("rule"))
             if (v.v("value").isNotEmpty()) sb.append(" ").append(v.v("value"))
             return@CommandSpec sb.toString()
         },
@@ -1463,7 +1511,7 @@ object CommandLibrary {
             if (v.v("from").isNotEmpty() && v.v("to").isNotEmpty()) {
                 if (!(v.v("mode").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("tickingarea")
-                sb.append(" ").append(v.v("mode") + " " + v.v("from") + " " + v.v("to") + " ")
+                sb.append(" ").append(v.v("mode") + " " + v.v("from") + " " + v.v("to"))
                 if (v.v("name").isNotEmpty()) sb.append(" ").append(v.v("name"))
                 return@CommandSpec sb.toString()
             }
@@ -1607,9 +1655,8 @@ object CommandLibrary {
             if (v.v("entity").isNotEmpty() && v.v("spawnEvent").isNotEmpty() && v.v("nameTag").isNotEmpty()) {
                 if (!(v.v("entity").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("spawnEvent").isNotEmpty() && v.v("nameTag").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("summon")
-                sb.append(" ").append(v.v("entity") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " ")
+                sb.append(" ").append(v.v("entity") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
                 if (v.v("yRot").isNotEmpty()) sb.append(" ").append(v.v("yRot"))
-                sb.append(" ")
                 if (v.v("xRot").isNotEmpty()) sb.append(" ").append(v.v("xRot"))
                 sb.append(" " + v.v("spawnEvent") + " " + v.v("nameTag"))
                 return@CommandSpec sb.toString()
@@ -1617,9 +1664,8 @@ object CommandLibrary {
             if (v.v("entity").isNotEmpty() && v.v("nameTag").isNotEmpty()) {
                 if (!(v.v("entity").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("nameTag").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("summon")
-                sb.append(" ").append(v.v("entity") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " ")
+                sb.append(" ").append(v.v("entity") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
                 if (v.v("yRot").isNotEmpty()) sb.append(" ").append(v.v("yRot"))
-                sb.append(" ")
                 if (v.v("xRot").isNotEmpty()) sb.append(" ").append(v.v("xRot"))
                 sb.append(" " + v.v("nameTag"))
                 return@CommandSpec sb.toString()
@@ -1627,9 +1673,8 @@ object CommandLibrary {
             if (v.v("entity").isNotEmpty() && v.v("spawnEvent").isNotEmpty()) {
                 if (!(v.v("entity").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("spawnEvent").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("summon")
-                sb.append(" ").append(v.v("entity") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " ")
+                sb.append(" ").append(v.v("entity") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
                 if (v.v("yRot").isNotEmpty()) sb.append(" ").append(v.v("yRot"))
-                sb.append(" ")
                 if (v.v("xRot").isNotEmpty()) sb.append(" ").append(v.v("xRot"))
                 sb.append(" " + v.v("spawnEvent"))
                 return@CommandSpec sb.toString()
@@ -1637,9 +1682,8 @@ object CommandLibrary {
             if (v.v("entity").isNotEmpty()) {
                 if (!(v.v("entity").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("summon")
-                sb.append(" ").append(v.v("entity") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " ")
+                sb.append(" ").append(v.v("entity") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
                 if (v.v("yRot").isNotEmpty()) sb.append(" ").append(v.v("yRot"))
-                sb.append(" ")
                 if (v.v("xRot").isNotEmpty()) sb.append(" ").append(v.v("xRot"))
                 return@CommandSpec sb.toString()
             }
@@ -1697,7 +1741,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("target").isNotEmpty() && v.v("amount").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("damage")
-            sb.append(" ").append(v.v("target") + " " + v.v("amount") + " ")
+            sb.append(" ").append(v.v("target") + " " + v.v("amount"))
             if (v.v("cause").isNotEmpty()) sb.append(" ").append(v.v("cause"))
             return@CommandSpec sb.toString()
         },
@@ -1854,29 +1898,25 @@ object CommandLibrary {
             if (v.vOr("mode", "") == "summon_rider") {
                 if (!(v.v("riders").isNotEmpty() && v.v("entityType").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("ride")
-                sb.append(" ").append(v.v("riders") + " summon_rider " + v.v("entityType") + " ")
+                sb.append(" ").append(v.v("riders") + " summon_rider " + v.v("entityType"))
                 if (v.v("spawnEvent").isNotEmpty()) sb.append(" ").append(v.v("spawnEvent"))
-                sb.append(" ")
                 if (v.v("nameTag").isNotEmpty()) sb.append(" ").append(v.v("nameTag"))
                 return@CommandSpec sb.toString()
             }
             if (v.vOr("mode", "") == "summon_ride") {
                 if (!(v.v("riders").isNotEmpty() && v.v("entityType").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("ride")
-                sb.append(" ").append(v.v("riders") + " summon_ride " + v.v("entityType") + " ")
+                sb.append(" ").append(v.v("riders") + " summon_ride " + v.v("entityType"))
                 if (v.v("rideRules").isNotEmpty()) sb.append(" ").append(v.v("rideRules"))
-                sb.append(" ")
                 if (v.v("spawnEvent").isNotEmpty()) sb.append(" ").append(v.v("spawnEvent"))
-                sb.append(" ")
                 if (v.v("nameTag").isNotEmpty()) sb.append(" ").append(v.v("nameTag"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("ride").isNotEmpty()) {
                 if (!(v.v("riders").isNotEmpty() && v.v("ride").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("ride")
-                sb.append(" ").append(v.v("riders") + " start_riding " + v.v("ride") + " ")
+                sb.append(" ").append(v.v("riders") + " start_riding " + v.v("ride"))
                 if (v.v("teleportRules").isNotEmpty()) sb.append(" ").append(v.v("teleportRules"))
-                sb.append(" ")
                 if (v.v("howToFill").isNotEmpty()) sb.append(" ").append(v.v("howToFill"))
                 return@CommandSpec sb.toString()
             }
@@ -1992,21 +2032,21 @@ object CommandLibrary {
             if (v.v("victim").isNotEmpty() && v.v("destination").isNotEmpty()) {
                 if (!(v.v("victim").isNotEmpty() && v.v("destination").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("victim") + " " + v.v("destination") + " ")
+                sb.append(" ").append(v.v("victim") + " " + v.v("destination"))
                 if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("victim").isNotEmpty() && v.v("yRot").isNotEmpty()) {
                 if (!(v.v("victim").isNotEmpty() && v.v("yRot").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("victim") + " " + v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~") + " " + v.v("yRot") + " " + v.vOr("xRot", "0") + " ")
+                sb.append(" ").append(v.v("victim") + " " + v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~") + " " + v.v("yRot") + " " + v.vOr("xRot", "0"))
                 if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("victim").isNotEmpty()) {
                 if (!(v.v("victim").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("victim") + " " + v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~") + " ")
+                sb.append(" ").append(v.v("victim") + " " + v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~"))
                 if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
                 return@CommandSpec sb.toString()
             }
@@ -2019,14 +2059,14 @@ object CommandLibrary {
             if (v.v("yRot").isNotEmpty()) {
                 if (!(v.v("yRot").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~") + " " + v.v("yRot") + " " + v.vOr("xRot", "0") + " ")
+                sb.append(" ").append(v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~") + " " + v.v("yRot") + " " + v.vOr("xRot", "0"))
                 if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("x").isNotEmpty()) {
                 if (!(v.v("x").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("x") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~") + " ")
+                sb.append(" ").append(v.v("x") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~"))
                 if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
                 return@CommandSpec sb.toString()
             }
@@ -2278,18 +2318,16 @@ object CommandLibrary {
             if (v.vOr("mode", "") == "fov_clear") {
                 if (!(v.v("player").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("camera")
-                sb.append(" ").append(v.v("player") + " fov_clear ")
+                sb.append(" ").append(v.v("player") + " fov_clear")
                 if (v.v("easeTime").isNotEmpty()) sb.append(" ").append(v.v("easeTime"))
-                sb.append(" ")
                 if (v.v("easeType").isNotEmpty()) sb.append(" ").append(v.v("easeType"))
                 return@CommandSpec sb.toString()
             }
             if (v.vOr("mode", "") == "fov_set") {
                 if (!(v.v("player").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("camera")
-                sb.append(" ").append(v.v("player") + " fov_set " + v.vOr("fov", "70") + " ")
+                sb.append(" ").append(v.v("player") + " fov_set " + v.vOr("fov", "70"))
                 if (v.v("easeTime").isNotEmpty()) sb.append(" ").append(v.v("easeTime"))
-                sb.append(" ")
                 if (v.v("easeType").isNotEmpty()) sb.append(" ").append(v.v("easeType"))
                 return@CommandSpec sb.toString()
             }
@@ -2450,11 +2488,20 @@ object CommandLibrary {
                     type = ParamType.SELECTOR,
                     defaultValue = "@a"
                 ),
+                CommandParam(
+                    key = "sound",
+                    label = "声音 ID",
+                    required = false,
+                    hint = "留空 = 停掉该玩家身上所有声音",
+                    suggestions = Suggest.sounds.map { it.id },
+                    suggestionLabels = Suggest.sounds.map { it.name }
+                ),
             )
         ) { v ->
             if (!(v.v("player").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("stopsound")
             sb.append(" ").append(v.v("player"))
+            if (v.v("sound").isNotEmpty()) sb.append(" ").append(v.v("sound"))
             return@CommandSpec sb.toString()
         },
 
@@ -2581,11 +2628,9 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("track").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("music queue")
-            sb.append(" ").append(v.v("track") + " ")
+            sb.append(" ").append(v.v("track"))
             if (v.v("volume").isNotEmpty()) sb.append(" ").append(v.v("volume"))
-            sb.append(" ")
             if (v.v("fadeSeconds").isNotEmpty()) sb.append(" ").append(v.v("fadeSeconds"))
-            sb.append(" ")
             if (v.v("repeatMode").isNotEmpty()) sb.append(" ").append(v.v("repeatMode"))
             return@CommandSpec sb.toString()
         },
@@ -2615,7 +2660,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("mode").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("gamemode")
-            sb.append(" ").append(v.v("mode") + " ")
+            sb.append(" ").append(v.v("mode"))
             if (v.v("target").isNotEmpty()) sb.append(" ").append(v.v("target"))
             return@CommandSpec sb.toString()
         },
@@ -2643,7 +2688,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("amount").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("xp")
-            sb.append(" ").append(v.v("amount") + " ")
+            sb.append(" ").append(v.v("amount"))
             if (v.v("target").isNotEmpty()) sb.append(" ").append(v.v("target"))
             return@CommandSpec sb.toString()
         },
@@ -2745,7 +2790,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "inputpermission",
-            description = "开关玩家的移动 / 视角输入（做剧情锁操作）",
+            description = "开关或查询玩家的移动 / 视角输入（做剧情锁操作）",
             category = "玩家与游戏规则",
             aliases = listOf("输入权限"),
             params = listOf(
@@ -2763,6 +2808,14 @@ object CommandLibrary {
                     choices = listOf("movement", "camera")
                 ),
                 CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "set",
+                    choices = listOf("set", "query"),
+                    hint = "query = 只查询当前状态"
+                ),
+                CommandParam(
                     key = "state",
                     label = "状态",
                     type = ParamType.CHOICE,
@@ -2771,9 +2824,20 @@ object CommandLibrary {
                 ),
             )
         ) { v ->
-            if (!(v.v("target").isNotEmpty() && v.v("permission").isNotEmpty() && v.v("state").isNotEmpty())) return@CommandSpec null
+            if (v.vOr("action", "") == "query") {
+                if (!(v.v("target").isNotEmpty() && v.v("permission").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("inputpermission")
+                sb.append(" ").append("query " + v.v("target") + " " + v.v("permission"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.v("target").isNotEmpty() && v.v("permission").isNotEmpty() && v.v("state").isNotEmpty()) {
+                if (!(v.v("target").isNotEmpty() && v.v("permission").isNotEmpty() && v.v("state").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("inputpermission")
+                sb.append(" ").append("set " + v.v("target") + " " + v.v("permission") + " " + v.v("state"))
+                return@CommandSpec sb.toString()
+            }
             val sb = StringBuilder("inputpermission")
-            sb.append(" ").append("set " + v.v("target") + " " + v.v("permission") + " " + v.v("state"))
+            sb.append(" ").append("query @a movement")
             return@CommandSpec sb.toString()
         },
 
@@ -2823,9 +2887,8 @@ object CommandLibrary {
             if (v.v("includeBlocks").isNotEmpty()) {
                 if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty() && v.v("includeBlocks").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("structure save")
-                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to") + " ")
+                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to"))
                 if (v.v("includeEntities").isNotEmpty()) sb.append(" ").append(v.v("includeEntities"))
-                sb.append(" ")
                 if (v.v("saveMode").isNotEmpty()) sb.append(" ").append(v.v("saveMode"))
                 sb.append(" " + v.v("includeBlocks"))
                 return@CommandSpec sb.toString()
@@ -2833,14 +2896,14 @@ object CommandLibrary {
             if (v.v("includeEntities").isNotEmpty()) {
                 if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty() && v.v("includeEntities").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("structure save")
-                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to") + " " + v.v("includeEntities") + " ")
+                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to") + " " + v.v("includeEntities"))
                 if (v.v("saveMode").isNotEmpty()) sb.append(" ").append(v.v("saveMode"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("saveMode").isNotEmpty()) {
                 if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty() && v.v("saveMode").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("structure save")
-                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to") + " ")
+                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to"))
                 if (v.v("includeEntities").isNotEmpty()) sb.append(" ").append(v.v("includeEntities"))
                 sb.append(" " + v.v("saveMode"))
                 return@CommandSpec sb.toString()
@@ -2925,17 +2988,12 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("name").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("structure load")
-            sb.append(" ").append(v.v("name") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " ")
+            sb.append(" ").append(v.v("name") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
             if (v.v("rotation").isNotEmpty()) sb.append(" ").append(v.v("rotation"))
-            sb.append(" ")
             if (v.v("mirror").isNotEmpty()) sb.append(" ").append(v.v("mirror"))
-            sb.append(" ")
             if (v.v("animationMode").isNotEmpty()) sb.append(" ").append(v.v("animationMode"))
-            sb.append(" ")
             if (v.v("animationSeconds").isNotEmpty()) sb.append(" ").append(v.v("animationSeconds"))
-            sb.append(" ")
             if (v.v("includeEntities").isNotEmpty()) sb.append(" ").append(v.v("includeEntities"))
-            sb.append(" ")
             if (v.v("includeBlocks").isNotEmpty()) sb.append(" ").append(v.v("includeBlocks"))
             return@CommandSpec sb.toString()
         },
@@ -2986,7 +3044,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("npc").isNotEmpty() && v.v("player").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("dialogue open")
-            sb.append(" ").append(v.v("npc") + " " + v.v("player") + " ")
+            sb.append(" ").append(v.v("npc") + " " + v.v("player"))
             if (v.v("sceneTag").isNotEmpty()) sb.append(" ").append(v.v("sceneTag"))
             return@CommandSpec sb.toString()
         },
@@ -3018,7 +3076,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("npc").isNotEmpty() && v.v("sceneTag").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("dialogue change")
-            sb.append(" ").append(v.v("npc") + " " + v.v("sceneTag") + " ")
+            sb.append(" ").append(v.v("npc") + " " + v.v("sceneTag"))
             if (v.v("player").isNotEmpty()) sb.append(" ").append(v.v("player"))
             return@CommandSpec sb.toString()
         },
@@ -3226,11 +3284,9 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("name").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("gametest create")
-            sb.append(" ").append(v.v("name") + " ")
+            sb.append(" ").append(v.v("name"))
             if (v.v("x").isNotEmpty()) sb.append(" ").append(v.v("x"))
-            sb.append(" ")
             if (v.v("y").isNotEmpty()) sb.append(" ").append(v.v("y"))
-            sb.append(" ")
             if (v.v("z").isNotEmpty()) sb.append(" ").append(v.v("z"))
             return@CommandSpec sb.toString()
         },
@@ -3287,7 +3343,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("name").isNotEmpty() && v.v("delay").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("schedule delay add")
-            sb.append(" ").append(v.v("name") + " " + v.v("delay") + " ")
+            sb.append(" ").append(v.v("name") + " " + v.v("delay"))
             if (v.v("mode").isNotEmpty()) sb.append(" ").append(v.v("mode"))
             return@CommandSpec sb.toString()
         },
@@ -3364,9 +3420,8 @@ object CommandLibrary {
             if (v.vOr("kind", "") == "tickingarea") {
                 if (!(v.v("name").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("schedule on_area_loaded clear")
-                sb.append(" ").append("tickingarea " + v.v("name") + " ")
+                sb.append(" ").append("tickingarea " + v.v("name"))
                 if (v.v("chunkX").isNotEmpty()) sb.append(" ").append(v.v("chunkX"))
-                sb.append(" ")
                 if (v.v("chunkZ").isNotEmpty()) sb.append(" ").append(v.v("chunkZ"))
                 return@CommandSpec sb.toString()
             }
@@ -3440,9 +3495,8 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("player").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("ability")
-            sb.append(" ").append(v.v("player") + " ")
+            sb.append(" ").append(v.v("player"))
             if (v.v("ability").isNotEmpty()) sb.append(" ").append(v.v("ability"))
-            sb.append(" ")
             if (v.v("value").isNotEmpty()) sb.append(" ").append(v.v("value"))
             return@CommandSpec sb.toString()
         },
@@ -3540,15 +3594,11 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("players").isNotEmpty() && v.v("mode").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("aimassist")
-            sb.append(" ").append(v.v("players") + " " + v.v("mode") + " ")
+            sb.append(" ").append(v.v("players") + " " + v.v("mode"))
             if (v.v("angleX").isNotEmpty()) sb.append(" ").append(v.v("angleX"))
-            sb.append(" ")
             if (v.v("angleY").isNotEmpty()) sb.append(" ").append(v.v("angleY"))
-            sb.append(" ")
             if (v.v("distance").isNotEmpty()) sb.append(" ").append(v.v("distance"))
-            sb.append(" ")
             if (v.v("targetMode").isNotEmpty()) sb.append(" ").append(v.v("targetMode"))
-            sb.append(" ")
             if (v.v("presetId").isNotEmpty()) sb.append(" ").append(v.v("presetId"))
             return@CommandSpec sb.toString()
         },
@@ -3677,7 +3727,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("players").isNotEmpty() && v.v("mode").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("controlscheme")
-            sb.append(" ").append(v.v("players") + " " + v.v("mode") + " ")
+            sb.append(" ").append(v.v("players") + " " + v.v("mode"))
             if (v.v("scheme").isNotEmpty()) sb.append(" ").append(v.v("scheme"))
             return@CommandSpec sb.toString()
         },
@@ -3788,7 +3838,7 @@ object CommandLibrary {
             if (v.v("player").isNotEmpty()) {
                 if (!(v.v("player").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("permission")
-                sb.append(" ").append("set " + v.v("player") + " ")
+                sb.append(" ").append("set " + v.v("player"))
                 if (v.v("level").isNotEmpty()) sb.append(" ").append(v.v("level"))
                 return@CommandSpec sb.toString()
             }
@@ -3859,7 +3909,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("player").isNotEmpty() && v.v("enchantment").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("enchant")
-            sb.append(" ").append(v.v("player") + " " + v.v("enchantment") + " ")
+            sb.append(" ").append(v.v("player") + " " + v.v("enchantment"))
             if (v.v("level").isNotEmpty()) sb.append(" ").append(v.v("level"))
             return@CommandSpec sb.toString()
         },
@@ -3940,7 +3990,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("target").isNotEmpty() && v.v("visible").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("hud")
-            sb.append(" ").append(v.v("target") + " " + v.v("visible") + " ")
+            sb.append(" ").append(v.v("target") + " " + v.v("visible"))
             if (v.v("element").isNotEmpty()) sb.append(" ").append(v.v("element"))
             return@CommandSpec sb.toString()
         },
@@ -3988,7 +4038,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("target").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("kick")
-            sb.append(" ").append(v.v("target") + " ")
+            sb.append(" ").append(v.v("target"))
             if (v.v("reason").isNotEmpty()) sb.append(" ").append(v.v("reason"))
             return@CommandSpec sb.toString()
         },
@@ -4085,7 +4135,7 @@ object CommandLibrary {
             if (v.vOr("sourceMode", "") == "mine") {
                 if (!(v.v("targetMode").isNotEmpty() && v.v("player").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("loot")
-                sb.append(" ").append(v.v("targetMode") + " " + v.v("player") + " mine " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " ")
+                sb.append(" ").append(v.v("targetMode") + " " + v.v("player") + " mine " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
                 if (v.v("tool").isNotEmpty()) sb.append(" ").append(v.v("tool"))
                 return@CommandSpec sb.toString()
             }
@@ -4127,7 +4177,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("event").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("mobevent")
-            sb.append(" ").append(v.v("event") + " ")
+            sb.append(" ").append(v.v("event"))
             if (v.v("value").isNotEmpty()) sb.append(" ").append(v.v("value"))
             return@CommandSpec sb.toString()
         },
@@ -4238,22 +4288,18 @@ object CommandLibrary {
             if (v.vOr("kind", "") == "jigsaw") {
                 if (!(v.v("pool").isNotEmpty() && v.v("jigsawTarget").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("place")
-                sb.append(" ").append("jigsaw " + v.v("pool") + " " + v.v("jigsawTarget") + " " + v.vOr("maxDepth", "7") + " ")
+                sb.append(" ").append("jigsaw " + v.v("pool") + " " + v.v("jigsawTarget") + " " + v.vOr("maxDepth", "7"))
                 if (v.v("x").isNotEmpty()) sb.append(" ").append(v.v("x"))
-                sb.append(" ")
                 if (v.v("y").isNotEmpty()) sb.append(" ").append(v.v("y"))
-                sb.append(" ")
                 if (v.v("z").isNotEmpty()) sb.append(" ").append(v.v("z"))
                 return@CommandSpec sb.toString()
             }
             if (v.v("name").isNotEmpty()) {
                 if (!(v.v("kind").isNotEmpty() && v.v("name").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("place")
-                sb.append(" ").append(v.v("kind") + " " + v.v("name") + " ")
+                sb.append(" ").append(v.v("kind") + " " + v.v("name"))
                 if (v.v("x").isNotEmpty()) sb.append(" ").append(v.v("x"))
-                sb.append(" ")
                 if (v.v("y").isNotEmpty()) sb.append(" ").append(v.v("y"))
-                sb.append(" ")
                 if (v.v("z").isNotEmpty()) sb.append(" ").append(v.v("z"))
                 return@CommandSpec sb.toString()
             }
@@ -4303,13 +4349,10 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("entity").isNotEmpty() && v.v("animation").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("playanimation")
-            sb.append(" ").append(v.v("entity") + " " + v.v("animation") + " ")
+            sb.append(" ").append(v.v("entity") + " " + v.v("animation"))
             if (v.v("nextState").isNotEmpty()) sb.append(" ").append(v.v("nextState"))
-            sb.append(" ")
             if (v.v("blendOutTime").isNotEmpty()) sb.append(" ").append(v.v("blendOutTime"))
-            sb.append(" ")
             if (v.v("stopExpression").isNotEmpty()) sb.append(" ").append(v.v("stopExpression"))
-            sb.append(" ")
             if (v.v("controller").isNotEmpty()) sb.append(" ").append(v.v("controller"))
             return@CommandSpec sb.toString()
         },
@@ -4455,9 +4498,8 @@ object CommandLibrary {
         ) { v ->
             if (v.vOr("group", "") == "debugger") {
                 val sb = StringBuilder("script")
-                sb.append(" ").append("debugger " + v.vOr("action", "close") + " ")
+                sb.append(" ").append("debugger " + v.vOr("action", "close"))
                 if (v.v("host").isNotEmpty()) sb.append(" ").append(v.v("host"))
-                sb.append(" ")
                 if (v.v("port").isNotEmpty()) sb.append(" ").append(v.v("port"))
                 return@CommandSpec sb.toString()
             }
@@ -4496,7 +4538,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("messageId").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("scriptevent")
-            sb.append(" ").append(v.v("messageId") + " ")
+            sb.append(" ").append(v.v("messageId"))
             if (v.v("message").isNotEmpty()) sb.append(" ").append(v.v("message"))
             return@CommandSpec sb.toString()
         },
@@ -4693,7 +4735,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("block").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("testforblock")
-            sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("block") + " ")
+            sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("block"))
             if (v.v("states").isNotEmpty()) sb.append(" ").append(v.v("states"))
             return@CommandSpec sb.toString()
         },
@@ -4761,7 +4803,7 @@ object CommandLibrary {
         ) { v ->
             if (!(v.v("x1").isNotEmpty() && v.v("y1").isNotEmpty() && v.v("z1").isNotEmpty() && v.v("x2").isNotEmpty() && v.v("y2").isNotEmpty() && v.v("z2").isNotEmpty() && v.v("dx").isNotEmpty() && v.v("dy").isNotEmpty() && v.v("dz").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("testforblocks")
-            sb.append(" ").append(v.v("x1") + " " + v.v("y1") + " " + v.v("z1") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2") + " " + v.v("dx") + " " + v.v("dy") + " " + v.v("dz") + " ")
+            sb.append(" ").append(v.v("x1") + " " + v.v("y1") + " " + v.v("z1") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2") + " " + v.v("dx") + " " + v.v("dy") + " " + v.v("dz"))
             if (v.v("maskMode").isNotEmpty()) sb.append(" ").append(v.v("maskMode"))
             return@CommandSpec sb.toString()
         },
@@ -4816,6 +4858,382 @@ object CommandLibrary {
             params = emptyList()
         ) { v ->
             val sb = StringBuilder("worldbuilder")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "blockdata",
+            description = "修改方块的数据标签",
+            category = "世界与方块",
+            aliases = listOf("方块数据", "方块 NBT"),
+            params = listOf(
+                CommandParam(
+                    key = "x",
+                    label = "X",
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "y",
+                    label = "Y",
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "z",
+                    label = "Z",
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "data",
+                    label = "数据标签",
+                    type = ParamType.LONG_TEXT,
+                    hint = "如告示牌 {\"Text\":\"你好\"}；内容里带空格时请自己加双引号"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("data").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("blockdata")
+            sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("data"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "entitydata",
+            description = "修改实体的数据标签",
+            category = "实体与效果",
+            aliases = listOf("实体数据", "实体 NBT"),
+            params = listOf(
+                CommandParam(
+                    key = "target",
+                    label = "目标",
+                    type = ParamType.SELECTOR,
+                    defaultValue = "@e"
+                ),
+                CommandParam(
+                    key = "data",
+                    label = "数据标签",
+                    type = ParamType.LONG_TEXT,
+                    hint = "如 {\"Health\":10}；内容里带空格时请自己加双引号"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("target").isNotEmpty() && v.v("data").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("entitydata")
+            sb.append(" ").append(v.v("target") + " " + v.v("data"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "gettopsolidblock",
+            description = "会获得特定位置下方的顶部非空气方块的位置",
+            category = "世界与方块",
+            aliases = listOf("查询顶部方块", "顶部方块"),
+            params = listOf(
+                CommandParam(
+                    key = "x",
+                    label = "X",
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "y",
+                    label = "Y",
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "z",
+                    label = "Z",
+                    defaultValue = "~"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("gettopsolidblock")
+            sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "defaultgamemode",
+            description = "设置默认的游戏模式",
+            category = "玩家与游戏规则",
+            aliases = listOf("默认游戏模式", "默认模式"),
+            params = listOf(
+                CommandParam(
+                    key = "mode",
+                    label = "游戏模式",
+                    type = ParamType.CHOICE,
+                    defaultValue = "survival",
+                    choices = listOf("survival", "creative", "adventure", "spectator")
+                ),
+            )
+        ) { v ->
+            if (!(v.v("mode").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("defaultgamemode")
+            sb.append(" ").append(v.v("mode"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "globalpause",
+            description = "设置或取得所有玩家的全游戏暂停状态",
+            category = "世界与方块",
+            aliases = listOf("全局暂停"),
+            params = listOf(
+                CommandParam(
+                    key = "mode",
+                    label = "暂停",
+                    type = ParamType.CHOICE,
+                    defaultValue = "true",
+                    choices = listOf("true", "false"),
+                    hint = "true = 暂停，false = 继续"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("mode").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("globalpause")
+            sb.append(" ").append(v.v("mode"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "getspawnpoint",
+            description = "获取特定玩家的生成位置",
+            category = "玩家与游戏规则",
+            aliases = listOf("查询出生点"),
+            params = listOf(
+                CommandParam(
+                    key = "target",
+                    label = "玩家",
+                    type = ParamType.SELECTOR,
+                    defaultValue = "@s"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("target").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("getspawnpoint")
+            sb.append(" ").append(v.v("target"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "position",
+            description = "打开/关闭玩家的坐标",
+            category = "玩家与游戏规则",
+            aliases = listOf("坐标显示", "开关坐标"),
+            params = emptyList()
+        ) { v ->
+            val sb = StringBuilder("position")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "closechat",
+            description = "会关闭本地玩家打开状态下的聊天窗口",
+            category = "文本显示",
+            aliases = listOf("关闭聊天窗口", "关闭聊天"),
+            params = emptyList()
+        ) { v ->
+            val sb = StringBuilder("closechat")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "getlocalplayername",
+            description = "返回本地玩家名称",
+            category = "文本显示",
+            aliases = listOf("本地玩家名"),
+            params = emptyList()
+        ) { v ->
+            val sb = StringBuilder("getlocalplayername")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "getchunks",
+            description = "获取已加载的区块列表",
+            category = "世界与方块",
+            aliases = listOf("区块列表", "已加载区块"),
+            params = emptyList()
+        ) { v ->
+            val sb = StringBuilder("getchunks")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "itemswithtag",
+            description = "列出具有给定标记的所有项目",
+            category = "物品",
+            aliases = listOf("带标签的物品"),
+            params = listOf(
+                CommandParam(
+                    key = "tag",
+                    label = "标记",
+                    hint = "如 custom:sword"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("tag").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("itemswithtag")
+            sb.append(" ").append(v.v("tag"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "tagsfromitem",
+            description = "列出与给定项目关联的所有标记",
+            category = "物品",
+            aliases = listOf("物品上的标签"),
+            params = listOf(
+                CommandParam(
+                    key = "item",
+                    label = "物品 ID",
+                    suggestions = Suggest.giveableItems.map { it.id },
+                    suggestionLabels = Suggest.giveableItems.map { it.name }
+                ),
+            )
+        ) { v ->
+            if (!(v.v("item").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("tagsfromitem")
+            sb.append(" ").append(v.v("item"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "bossbar add",
+            description = "创建和修改 Boss 条",
+            category = "文本显示",
+            aliases = listOf("Boss 血条", "创建血条"),
+            params = listOf(
+                CommandParam(
+                    key = "id",
+                    label = "血条 ID",
+                    defaultValue = "mybar",
+                    hint = "自定义标识，后面 set / remove 要用同一个"
+                ),
+                CommandParam(
+                    key = "name",
+                    label = "显示名",
+                    type = ParamType.LONG_TEXT,
+                    defaultValue = "{\"text\":\"Boss\"}",
+                    hint = "JSON 文本，如 {\"text\":\"末影龙\"}；带空格时自己加双引号"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("id").isNotEmpty() && v.v("name").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("bossbar add")
+            sb.append(" ").append(v.v("id") + " " + v.v("name"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "bossbar set",
+            description = "修改 Boss 血条的属性",
+            category = "文本显示",
+            aliases = listOf("Boss 血条", "修改属性"),
+            params = listOf(
+                CommandParam(
+                    key = "id",
+                    label = "血条 ID",
+                    defaultValue = "mybar"
+                ),
+                CommandParam(
+                    key = "property",
+                    label = "属性",
+                    type = ParamType.CHOICE,
+                    defaultValue = "name",
+                    choices = listOf("name", "color", "style", "value", "max", "visible", "players"),
+                    hint = "name = 显示名；color = red/blue/green/yellow/purple/white/pink；style = solid/segmented_6/segmented_10/segmented_12/segmented_20；value / max = 数字；visible = true/false；players = 选择器"
+                ),
+                CommandParam(
+                    key = "value",
+                    label = "值"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("id").isNotEmpty() && v.v("property").isNotEmpty() && v.v("value").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("bossbar set")
+            sb.append(" ").append(v.v("id") + " " + v.v("property") + " " + v.v("value"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "bossbar remove",
+            description = "删除一条 Boss 血条",
+            category = "文本显示",
+            aliases = listOf("Boss 血条", "删除血条"),
+            params = listOf(
+                CommandParam(
+                    key = "id",
+                    label = "血条 ID",
+                    defaultValue = "mybar"
+                ),
+            )
+        ) { v ->
+            if (!(v.v("id").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("bossbar remove")
+            sb.append(" ").append(v.v("id"))
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "bossbar list",
+            description = "列出所有 Boss 血条",
+            category = "文本显示",
+            aliases = listOf("Boss 血条", "列出血条"),
+            params = emptyList()
+        ) { v ->
+            val sb = StringBuilder("bossbar list")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "trigger",
+            description = "设置触发器以供激活",
+            category = "计分板",
+            aliases = listOf("触发器", "玩家自触发"),
+            params = listOf(
+                CommandParam(
+                    key = "objective",
+                    label = "目标名",
+                    defaultValue = "我的触发器",
+                    hint = "必须是 trigger 类型的目标"
+                ),
+                CommandParam(
+                    key = "mode",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    required = false,
+                    choices = listOf("add", "set"),
+                    hint = "留空 = 直接激活（清零）"
+                ),
+                CommandParam(
+                    key = "value",
+                    label = "数值",
+                    type = ParamType.NUMBER,
+                    required = false,
+                    hint = "配合 add / set 使用"
+                ),
+            )
+        ) { v ->
+            if (v.v("mode").isNotEmpty() && v.v("value").isNotEmpty()) {
+                if (!(v.v("objective").isNotEmpty() && v.v("mode").isNotEmpty() && v.v("value").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("trigger")
+                sb.append(" ").append(v.v("objective") + " " + v.v("mode") + " " + v.v("value"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.v("mode").isNotEmpty()) {
+                if (!(v.v("objective").isNotEmpty() && v.v("mode").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("trigger")
+                sb.append(" ").append(v.v("objective") + " " + v.v("mode"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.v("objective").isNotEmpty()) {
+                if (!(v.v("objective").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("trigger")
+                sb.append(" ").append(v.v("objective"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("trigger")
+            sb.append(" ").append("我的触发器")
             return@CommandSpec sb.toString()
         },
     )

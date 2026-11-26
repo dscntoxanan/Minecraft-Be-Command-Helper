@@ -511,4 +511,119 @@ class BedrockSyntaxTest {
         val noAlias = CommandLibrary.all.filter { it.aliases.isEmpty() }.map { it.keyword }
         assertTrue("这些命令没有中文名：$noAlias", noAlias.isEmpty())
     }
+
+    // =======================================================================
+    // title：与 titleraw 同一套写法
+    // =======================================================================
+
+    @Test
+    fun `title 的 clear 与 reset 不带位置参数`() {
+        // 维基 BE：`title <player> <clear|reset>`（无位置）。
+        // 写成 `title @a title clear` 会多一个位置参数，游戏直接语法错误。
+        assertEquals("title @a clear", build("title", "action" to "clear"))
+        assertEquals("title @a reset", build("title", "action" to "reset"))
+    }
+
+    @Test
+    fun `title 的 times 用三个数字且不带位置`() {
+        assertEquals(
+            "title @a times 5 40 10",
+            build("title", "action" to "times", "fadeIn" to "5", "stay" to "40", "fadeOut" to "10"),
+        )
+    }
+
+    @Test
+    fun `title 显示模式仍是 目标 加 位置 加 文本`() {
+        assertEquals("title @a title 你好", build("title", "position" to "title", "text" to "你好"))
+        assertEquals("title @a subtitle 副标题", build("title", "position" to "subtitle", "text" to "副标题"))
+        assertEquals("title @a actionbar 提示", build("title", "position" to "actionbar", "text" to "提示"))
+    }
+
+    @Test
+    fun `title 没有文本也不是 times clear reset 时不生成命令`() {
+        // `title @a title` 单独一条是无效命令。
+        assertNull(build("title", "action" to "show", "text" to ""))
+    }
+
+    // =======================================================================
+    // inputpermission / stopsound：补齐可选参数的语义
+    // =======================================================================
+
+    @Test
+    fun `inputpermission query 不写状态`() {
+        // 维基 BE：`inputpermission query <target> <permission> [state]`，
+        // 状态只对 set 有意义；查询时塞进去会变成"检测是否等于该状态"。
+        assertEquals("inputpermission query @a movement", build("inputpermission", "action" to "query"))
+    }
+
+    @Test
+    fun `inputpermission set 仍写状态`() {
+        assertEquals(
+            "inputpermission set @a camera enabled",
+            build("inputpermission", "action" to "set", "permission" to "camera", "state" to "enabled"),
+        )
+    }
+
+    @Test
+    fun `stopsound 的声音 ID 可选`() {
+        // 维基 BE：`stopsound <player> [sound]`；留空 = 停掉该玩家身上所有声音。
+        assertEquals("stopsound @a", build("stopsound"))
+        assertEquals("stopsound @a music.game", build("stopsound", "sound" to "music.game"))
+    }
+
+    // =======================================================================
+    // 1.20 补齐的一批（来源：命令助手 1.2.14 解密的 cmdlib）
+    // =======================================================================
+
+    @Test
+    fun `1-20 补齐的命令都能生成`() {
+        assertEquals("blockdata ~ ~ ~ {\"Text\":\"hi\"}", build("blockdata", "data" to "{\"Text\":\"hi\"}"))
+        assertEquals("entitydata @e {\"Health\":10}", build("entitydata", "data" to "{\"Health\":10}"))
+        assertEquals("gettopsolidblock ~ ~ ~", build("gettopsolidblock"))
+        assertEquals("defaultgamemode creative", build("defaultgamemode", "mode" to "creative"))
+        assertEquals("globalpause false", build("globalpause", "mode" to "false"))
+        assertEquals("getspawnpoint @s", build("getspawnpoint"))
+        assertEquals("position", build("position"))
+        assertEquals("closechat", build("closechat"))
+        assertEquals("getlocalplayername", build("getlocalplayername"))
+        assertEquals("getchunks", build("getchunks"))
+        assertEquals("itemswithtag custom:sword", build("itemswithtag", "tag" to "custom:sword"))
+        assertEquals("tagsfromitem diamond_sword", build("tagsfromitem", "item" to "diamond_sword"))
+    }
+
+    @Test
+    fun `Boss 血条四个子命令都能生成`() {
+        assertEquals("bossbar add mybar {\"text\":\"Boss\"}", build("bossbar add"))
+        assertEquals(
+            "bossbar set mybar color red",
+            build("bossbar set", "property" to "color", "value" to "red"),
+        )
+        assertEquals(
+            "bossbar set mybar value 50",
+            build("bossbar set", "property" to "value", "value" to "50"),
+        )
+        assertEquals("bossbar remove mybar", build("bossbar remove"))
+        assertEquals("bossbar list", build("bossbar list"))
+        // 显示名走 t:long，不该被 JSONObject.quote 再包一层引号
+        val add = build("bossbar add", "name" to "{\"text\":\"末影龙\"}")
+        assertEquals("bossbar add mybar {\"text\":\"末影龙\"}", add)
+    }
+
+    @Test
+    fun `触发器不给模式和数值时只写目标名`() {
+        assertEquals("trigger 我的触发器", build("trigger"))
+        assertEquals("trigger 我的触发器 add", build("trigger", "mode" to "add"))
+        assertEquals("trigger 我的触发器 set 5", build("trigger", "mode" to "set", "value" to "5"))
+        // 只给数值不给模式属于非法组合，应落到不带 require 的兜底分支
+        assertEquals("trigger 我的触发器", build("trigger", "value" to "5"))
+    }
+
+    @Test
+    fun `数据标签参数不做 JSON 引号包裹`() {
+        // blockdata / entitydata 的数据标签是 NBT 字面量，不是 JSON 组件。
+        // 如果按 ParamType.JSON 处理，生成器会套一层 `"..."`，游戏会当成字符串。
+        val cmd = build("blockdata", "data" to "{\"Text\":\"hi\"}")
+        assertNotNull(cmd)
+        assertFalse("数据标签不该被引号包裹：$cmd", cmd!!.contains("\"{\\\""))
+    }
 }
