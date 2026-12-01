@@ -220,7 +220,7 @@ writeFileSync(
     + '// 数据来源：Mojang 官方 behavior_pack/entities 下的实体定义\n'
     + `// 共 ${items.length} 个族（有中文名 ${withCn} 个）\n`
     + '\n'
-    + 'package com.xanan.cmdhelper.json\n'
+    + 'package ca.xanan.top.json\n'
     + '\n'
     + '/**\n'
     + ' * 实体族清单（`@e[family=…]` 的合法值）。\n'

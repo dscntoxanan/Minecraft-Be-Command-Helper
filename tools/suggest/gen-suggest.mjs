@@ -404,7 +404,7 @@ function terms(varName, rows, comment, chunk = 400, qualify = false) {
   return decls.join('\n\n') + '\n';
 }
 
-const HEADER = `package com.xanan.cmdhelper.json
+const HEADER = `package ca.xanan.top.json
 
 /**
  * 常用取值库 —— 自动补全的"词表"，每个值都带中文名。
@@ -626,7 +626,7 @@ function tableFile(objectName, varName, rows, comment) {
   const body = terms(varName, rows, comment, 400, true)
     .replace(/List<Term>/g, 'List<Suggest.Term>');
   return (
-    `package com.xanan.cmdhelper.json\n\n` +
+    `package ca.xanan.top.json\n\n` +
     `/**\n` +
     ` * ${comment}\n` +
     ` *\n` +
@@ -662,7 +662,7 @@ for (const t of extraTables) {
   splitFiles.push({
     object: t.object,
     text:
-      `package com.xanan.cmdhelper.json\n\n` +
+      `package ca.xanan.top.json\n\n` +
       `/**\n` +
       ` * ${t.name} 词表。\n` +
       ` *\n` +

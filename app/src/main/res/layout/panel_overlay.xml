@@ -20,7 +20,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <com.xanan.cmdhelper.ui.widget.FixedRatioPanel
+    <ca.xanan.top.ui.widget.FixedRatioPanel
         android:id="@+id/panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -192,7 +192,7 @@
                 android:textColor="@color/input_bar_text"
                 android:textSize="@dimen/input_bar_action_text_size" />
         </LinearLayout>
-    </com.xanan.cmdhelper.ui.widget.FixedRatioPanel>
+    </ca.xanan.top.ui.widget.FixedRatioPanel>
 
     <!-- ============ CA 菜单弹层 ============ -->
     <!-- 打开时盖一层半透明遮罩，点空白处关闭，与原版行为一致 -->

@@ -340,7 +340,7 @@ ${build},
 
 const body = commands.map(emitCommand).join('');
 
-const HEADER = `package com.xanan.cmdhelper.json
+const HEADER = `package ca.xanan.top.json
 
 /**
  * 参数类型 —— 同时驱动"界面生成什么控件"和"生成命令时怎么输出"。

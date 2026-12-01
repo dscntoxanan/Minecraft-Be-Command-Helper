@@ -66,7 +66,7 @@ for (const [key, prop, doc] of SPEC) {
   console.log(`${prop.padEnd(22)} ${entries.length} 项 / ${parts.length} 块`);
 }
 
-const head = `package com.xanan.cmdhelper.json
+const head = `package ca.xanan.top.json
 
 /**
  * 由「命令助手 1.2.14」逆向得到的补充词表。

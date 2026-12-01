@@ -37,7 +37,7 @@ if (signingEnv.exists()) {
 def hasSigning = signing.containsKey('STORE_FILE') && signing.containsKey('STORE_PASSWORD')
 
 android {
-    namespace 'com.xanan.cmdhelper'
+    namespace 'ca.xanan.top'
 
     // Android 16 = API 36，这是运行行为的基线：targetSdk 36 才会套用 Android 16
     // 的兼容性变更（边到边强制、前台服务类型、后台启动限制等）。
@@ -49,11 +49,11 @@ android {
     compileSdk 37
 
     defaultConfig {
-        applicationId 'com.xanan.cmdhelper'
+        applicationId 'ca.xanan.top'
         minSdk 24
         targetSdk 36
         versionCode 11
-        versionName '1.2.1'
+        versionName '1.2.1-r1'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
