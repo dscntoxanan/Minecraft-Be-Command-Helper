@@ -83,6 +83,13 @@
     <string name="section_usage">怎么用</string>
     <string name="usage_body">1. 开启悬浮窗权限后点「启动命令面板」，面板会从屏幕底部弹出。\n\n2. 在面板下方的输入框里写命令，回车保存到历史；点历史里的一条命令会填回输入框。\n\n3. 右侧剪贴板图标是直接复制；长按一条命令可以收藏或删除。\n\n4. 点左下角「CA」打开菜单：JSON 样式代码栏、批量生成模板、教程、设置都在里面。\n\n5. 写完点「关闭」，命令会直接粘进当前输入框并收起面板 —— 回到游戏就能发送。</string>
 
+    <!-- ==================== 官方交流群 ==================== -->
+    <string name="section_community">官方交流群</string>
+    <string name="qq_group_title">官方 Q 群</string>
+    <string name="qq_group_number">1138578848</string>
+    <string name="qq_group_desc">遇到问题、想提建议、想看更新进度，都可以进群说。点一下复制群号。</string>
+    <string name="qq_group_copied">群号已复制：%1$s</string>
+
     <!-- ==================== JSON 命令生成器 ==================== -->
     <string name="json_dialog_title">JSON 样式代码栏</string>
     <string name="json_preview_label">生成的命令</string>

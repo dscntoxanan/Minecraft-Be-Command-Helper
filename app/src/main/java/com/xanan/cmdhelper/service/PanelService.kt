@@ -322,6 +322,11 @@ class PanelService : Service(), LifecycleOwner {
             if (height == imeHeightPx) return@attach
             imeHeightPx = height
             applyWindowGeometry()
+            // 键盘**收起**的这一刻，面板才第一次回到"自然高度"。
+            // 面板刚挂上时那次采样很可能赶在测量完成之前（拿到 0 或旧值），
+            // 所以在每次收键盘后补采一次 —— 之后再弹键盘就有正确基准了，
+            // 不会退化成"拿屏幕高度当基准"导致面板高度跳一下。
+            if (height == 0) binding.root.post { capturePanelMetrics() }
         }
     }
 

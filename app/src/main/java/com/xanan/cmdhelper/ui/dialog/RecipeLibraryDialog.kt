@@ -43,7 +43,11 @@ object RecipeLibraryDialog {
                 "$cat（$count）"
             }.toTypedArray(),
             onItemClick = { which -> showRecipes(binding, groups[which]) },
-            onCancel = { show(binding) },
+            // ⚠️ 这里**不能**再写 `onCancel = { show(binding) }`。
+            //    那是"重新打开自己" —— 点右上角 ✕ 或遮罩时，`dismiss()` 先把弹层
+            //    收掉，紧接着这个回调又把同一个列表弹回来，
+            //    表现就是站长报的「玩家指令库的关闭按钮无效」。
+            //    一级弹层的取消语义必须是"真的关掉"，所以传 null。
         )
     }
 

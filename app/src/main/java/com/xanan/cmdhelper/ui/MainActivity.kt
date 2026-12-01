@@ -14,6 +14,7 @@ import com.xanan.cmdhelper.data.CommandStore
 import com.xanan.cmdhelper.databinding.ActivityMainBinding
 import com.xanan.cmdhelper.service.PanelService
 import com.xanan.cmdhelper.service.PasteAccessibilityService
+import com.xanan.cmdhelper.util.ClipboardUtil
 import kotlinx.coroutines.launch
 
 /**
@@ -84,6 +85,13 @@ class MainActivity : AppCompatActivity() {
         binding.stopPanelButton.setOnClickListener {
             PanelService.stop(this)
             Toast.makeText(this, R.string.hint_panel_stopped, Toast.LENGTH_SHORT).show()
+        }
+
+        // 官方群：点一下把群号复制走，省得用户对着屏幕手抄十位数字。
+        binding.qqGroupCard.setOnClickListener {
+            val group = getString(R.string.qq_group_number)
+            ClipboardUtil.copy(this, group, getString(R.string.qq_group_title))
+            Toast.makeText(this, getString(R.string.qq_group_copied, group), Toast.LENGTH_SHORT).show()
         }
     }
 
