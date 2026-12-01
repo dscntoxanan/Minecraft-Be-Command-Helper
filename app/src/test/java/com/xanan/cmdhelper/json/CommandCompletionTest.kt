@@ -60,6 +60,30 @@ class CommandCompletionTest {
     }
 
     @Test
+    fun `多词命令的中间层带中文提示`() {
+        // 打 /scoreboard 时只看到两个纯英文，玩家不知道各自下面有什么。
+        // 中间层的 detail 要能列出"以它开头的完整命令的中文名末段"。
+        val items = complete("scoreboard").items
+        val players = items.first { it.value == "scoreboard players" }
+        assertTrue("players 层缺中文说明：${players.detail}", players.detail.contains("设置分数"))
+        assertTrue("players 层缺中文说明：${players.detail}", players.detail.contains("加分"))
+        val objectives = items.first { it.value == "scoreboard objectives" }
+        assertTrue("objectives 层缺中文说明：${objectives.detail}", objectives.detail.contains("新建"))
+        assertTrue("objectives 层缺中文说明：${objectives.detail}", objectives.detail.contains("列表"))
+    }
+
+    @Test
+    fun `所有中间层都有非空说明`() {
+        // 逐层推进出来的每一层要么是完整命令（有 description），要么是中间层（有 childAliases）。
+        // 两种都不该出现空 detail —— 空 detail 在界面上就是"只有英文没解释"。
+        listOf("scoreboard", "structure", "dialogue", "schedule", "music", "gametest").forEach { typed ->
+            complete(typed).items.forEach { item ->
+                assertTrue("$typed → ${item.value} 的 detail 是空的", item.detail.isNotBlank())
+            }
+        }
+    }
+
+    @Test
     fun `多词命令打到一半时只提示能接上的`() {
         val values = complete("scoreboard players").items.map { it.value }
         assertTrue(values.contains("scoreboard players set"))

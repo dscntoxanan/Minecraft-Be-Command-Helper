@@ -413,8 +413,32 @@ object CommandCompletion {
 
         return steps.entries
             .sortedBy { it.key }
-            .map { Item(value = it.key, label = it.key, detail = it.value) }
+            .map { (step, desc) ->
+                // 中间层（还没推进到完整命令）原本没有说明，候选里就是两个纯英文
+                // （`scoreboard objectives` / `scoreboard players`），玩家看不出各自下面有什么。
+                // 用"以它开头的完整命令的中文名末段"补上，例如
+                // `scoreboard players` → `设置分数 / 加分 / 减分 / …`。
+                Item(value = step, label = step, detail = desc.ifEmpty { childAliases(step) })
+            }
     }
+
+    /**
+     * 中间层的中文提示：把所有以 [step] 开头的**完整命令**的中文名末段列出来。
+     *
+     * 取末段而不是整名，是因为中文名本身就带着这一层的意思 ——
+     * `计分板目标 新建` 在 `scoreboard objectives` 这一层只需要显示"新建"。
+     * 最多列 8 个，避免 `scoreboard players` 那种一次八个把候选行撑爆。
+     */
+    private fun childAliases(step: String): String =
+        CommandLibrary.all
+            .asSequence()
+            .filter { it.keyword.startsWith("$step ") }
+            .mapNotNull { spec -> spec.aliases.firstOrNull() }
+            .map { it.substringAfterLast(' ').trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(8)
+            .joinToString(" / ")
 
     // =======================================================================
     // 参数阶段
