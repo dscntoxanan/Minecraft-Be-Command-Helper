@@ -202,25 +202,8 @@
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
-        <!-- 用法说明 -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="26dp"
-            android:text="@string/section_usage"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:lineSpacingExtra="4dp"
-            android:text="@string/usage_body"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp" />
-
-        <!-- 官方交流群：整张卡可点，点一下把群号复制到剪贴板 -->
+        <!-- 官方交流群：整张卡可点，点一下把群号复制到剪贴板。
+             放在「怎么用」之前 —— 用户更早看到群号，找人也更快。 -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -272,5 +255,23 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
+
+        <!-- 用法说明 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:text="@string/section_usage"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingExtra="4dp"
+            android:text="@string/usage_body"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>
