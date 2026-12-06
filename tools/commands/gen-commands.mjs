@@ -12,7 +12,7 @@
 import { writeFileSync } from 'node:fs';
 import { commands } from './commands.data.mjs';
 
-const OUT = 'D:\\Agent\\Deepseek\\CommandAssistant\\app\\src\\main\\java\\com\\xanan\\cmdhelper\\json\\CommandLibrary.kt';
+const OUT = 'D:\\Agent\\Deepseek\\CommandAssistant\\app\\src\\main\\java\\ca\\xanan\\top\\json\\CommandLibrary.kt';
 
 const TYPE = {
   text: 'ParamType.TEXT',
@@ -95,6 +95,16 @@ function emitParam(p, command) {
   if (p.d !== undefined) parts.push(`defaultValue = ${kstr(p.d)}`);
   if (p.c) parts.push(`choices = listOf(${p.c.map(kstr).join(', ')})`);
   if (p.h) parts.push(`hint = ${kstr(p.h)}`);
+
+  // 给固定候选配中文显示名：值仍是英文 key，界面按标签显示。
+  // 只在 choices 走不出好名字时用（如 execute 的 as/if_block）。
+  if (p.c && p.l) {
+    if (p.l.length !== p.c.length) {
+      throw new Error(`${command}: ${p.k} 的 l 与 c 长度不一致`);
+    }
+    parts.push(`suggestions = listOf(${p.c.map(kstr).join(', ')})`);
+    parts.push(`suggestionLabels = listOf(${p.l.map(kstr).join(', ')})`);
+  }
 
   // 候选：choices（词表）/ s（词表或内联）
   const table = p.choices ?? p.s;

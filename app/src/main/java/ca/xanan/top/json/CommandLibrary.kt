@@ -2700,49 +2700,122 @@ object CommandLibrary {
             aliases = listOf("执行", "条件执行"),
             params = listOf(
                 CommandParam(
-                    key = "target",
-                    label = "执行者",
-                    type = ParamType.SELECTOR,
-                    required = false,
-                    hint = "留空则不改变执行者"
+                    key = "mode",
+                    label = "执行方式",
+                    type = ParamType.CHOICE,
+                    defaultValue = "as",
+                    choices = listOf("as", "as_at", "at", "positioned", "if_block", "if_entity", "unless_entity", "align", "custom"),
+                    hint = "as=换个执行者；as_at=执行者+位置都换；positioned=指定坐标；if_block=坐标处的方块符合才执行；if_entity=实体存在才执行；unless_entity=发过来；align=坐标对齐到方块；custom=自己拼子命令",
+                    suggestions = listOf("as", "as_at", "at", "positioned", "if_block", "if_entity", "unless_entity", "align", "custom"),
+                    suggestionLabels = listOf("换个执行者", "执行者+位置", "只换位置", "指定坐标", "方块条件", "实体存在", "实体不存在", "坐标对齐", "自己拼子命令")
                 ),
                 CommandParam(
-                    key = "condition",
-                    label = "条件",
+                    key = "target",
+                    label = "目标",
+                    type = ParamType.SELECTOR,
                     required = false,
-                    hint = "仅支持：if/unless block | blocks | entity | score。如 if entity @s[tag=队长]"
+                    defaultValue = "@s",
+                    hint = "as / at / if entity 用",
+                    suggestions = Suggest.entities.map { it.id },
+                    suggestionLabels = Suggest.entities.map { it.name }
+                ),
+                CommandParam(
+                    key = "x",
+                    label = "X",
+                    required = false,
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "y",
+                    label = "Y",
+                    required = false,
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "z",
+                    label = "Z",
+                    required = false,
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "block",
+                    label = "方块",
+                    required = false,
+                    defaultValue = "stone",
+                    hint = "if block 用，如 stone / minecraft:diamond_ore",
+                    suggestions = Suggest.blocks.map { it.id },
+                    suggestionLabels = Suggest.blocks.map { it.name }
+                ),
+                CommandParam(
+                    key = "prefix",
+                    label = "自定义子命令",
+                    required = false,
+                    hint = "如 as @a at @s if block ~ ~-1 ~ stone（顺序必须是 align/anchored/as/at/facing/in/positioned/rotated）"
                 ),
                 CommandParam(
                     key = "command",
-                    label = "要执行的命令"
+                    label = "要执行的命令",
+                    hint = "如 say 你好；不用写开头的斜杠"
                 ),
             )
         ) { v ->
-            if (v.v("target").isNotEmpty() && v.v("condition").isNotEmpty() && v.v("command").isNotEmpty()) {
-                if (!(v.v("target").isNotEmpty() && v.v("condition").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+            if (v.vOr("mode", "") == "as") {
+                if (!(v.v("target").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("execute")
-                sb.append(" ").append("as " + v.v("target") + " at @s " + v.v("condition") + " run " + v.v("command"))
+                sb.append(" ").append("as " + v.v("target") + " run " + v.v("command"))
                 return@CommandSpec sb.toString()
             }
-            if (v.v("target").isNotEmpty() && v.v("command").isNotEmpty()) {
+            if (v.vOr("mode", "") == "as_at") {
                 if (!(v.v("target").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("execute")
                 sb.append(" ").append("as " + v.v("target") + " at @s run " + v.v("command"))
                 return@CommandSpec sb.toString()
             }
-            if (v.v("condition").isNotEmpty() && v.v("command").isNotEmpty()) {
-                if (!(v.v("condition").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+            if (v.vOr("mode", "") == "at") {
+                if (!(v.v("target").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("execute")
-                sb.append(" ").append(v.v("condition") + " run " + v.v("command"))
+                sb.append(" ").append("at " + v.v("target") + " run " + v.v("command"))
                 return@CommandSpec sb.toString()
             }
-            if (v.v("command").isNotEmpty()) {
+            if (v.vOr("mode", "") == "positioned") {
+                if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("execute")
+                sb.append(" ").append("positioned " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " run " + v.v("command"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("mode", "") == "if_block") {
+                if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("block").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("execute")
+                sb.append(" ").append("if block " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("block") + " run " + v.v("command"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("mode", "") == "if_entity") {
+                if (!(v.v("target").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("execute")
+                sb.append(" ").append("if entity " + v.v("target") + " run " + v.v("command"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("mode", "") == "unless_entity") {
+                if (!(v.v("target").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("execute")
+                sb.append(" ").append("unless entity " + v.v("target") + " run " + v.v("command"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("mode", "") == "align") {
                 if (!(v.v("command").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("execute")
-                sb.append(" ").append("run " + v.v("command"))
+                sb.append(" ").append("align xyz run " + v.v("command"))
                 return@CommandSpec sb.toString()
             }
+            if (v.vOr("mode", "") == "custom") {
+                if (!(v.v("prefix").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("execute")
+                sb.append(" ").append(v.v("prefix") + " run " + v.v("command"))
+                return@CommandSpec sb.toString()
+            }
+            if (!(v.v("command").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("execute")
+            sb.append(" ").append("run " + v.v("command"))
             return@CommandSpec sb.toString()
         },
 

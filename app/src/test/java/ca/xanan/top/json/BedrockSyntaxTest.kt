@@ -382,15 +382,85 @@ class BedrockSyntaxTest {
     }
 
     @Test
-    fun `execute 的提示限定在基岩版支持的四个条件`() {
+    fun `execute 的执行方式覆盖基岩版支持的组合`() {
         // 维基：BE 只有 if/unless block | blocks | entity | score，
         //       **没有** data / biome / dimension / predicate / loaded / function，
         //       也**没有** store 子命令（那些都是 Java 的）。
-        val hint = spec("execute").params.first { it.key == "condition" }.hint
-        listOf("block", "blocks", "entity", "score").forEach {
-            assertTrue("提示里应列出条件 $it：$hint", hint.contains(it))
+        val mode = spec("execute").params.first { it.key == "mode" }
+        val choices = mode.choices ?: error("mode 应该是固定候选")
+        listOf("as", "at", "positioned", "if_block", "if_entity", "unless_entity", "align")
+            .forEach { assertTrue("应提供 $it 档：$choices", choices.contains(it)) }
+
+        // 提示里必须点名四种条件，且不能暗示有 store
+        val hint = mode.hint ?: ""
+        listOf("block", "entity").forEach {
+            assertTrue("提示里应提到 $it：$hint", hint.contains(it))
         }
         assertFalse("不该暗示有 store：$hint", hint.contains("store"))
+    }
+
+    @Test
+    fun `execute 每种执行方式都生成正确语法`() {
+        assertEquals("execute as @s run say hi", build("execute", "command" to "say hi"))
+        assertEquals(
+            "execute as @a at @s run say hi",
+            build("execute", "mode" to "as_at", "target" to "@a", "command" to "say hi"),
+        )
+        assertEquals(
+            "execute at @p run say hi",
+            build("execute", "mode" to "at", "target" to "@p", "command" to "say hi"),
+        )
+        assertEquals(
+            "execute positioned 10 64 10 run say hi",
+            build(
+                "execute", "mode" to "positioned",
+                "x" to "10", "y" to "64", "z" to "10", "command" to "say hi",
+            ),
+        )
+        assertEquals(
+            "execute if block ~ ~ ~ stone run say hi",
+            build("execute", "mode" to "if_block", "block" to "stone", "command" to "say hi"),
+        )
+        assertEquals(
+            "execute if entity @a[tag=队长] run say hi",
+            build(
+                "execute", "mode" to "if_entity",
+                "target" to "@a[tag=队长]", "command" to "say hi",
+            ),
+        )
+        assertEquals(
+            "execute unless entity @e[type=zombie] run say hi",
+            build(
+                "execute", "mode" to "unless_entity",
+                "target" to "@e[type=zombie]", "command" to "say hi",
+            ),
+        )
+        assertEquals(
+            "execute align xyz run say hi",
+            build("execute", "mode" to "align", "command" to "say hi"),
+        )
+        assertEquals(
+            "execute as @a at @s if block ~ ~-1 ~ stone run say hi",
+            build(
+                "execute", "mode" to "custom",
+                "prefix" to "as @a at @s if block ~ ~-1 ~ stone", "command" to "say hi",
+            ),
+        )
+    }
+
+    @Test
+    fun `execute 没填要执行的命令时不生成`() {
+        assertNull(build("execute", "command" to ""))
+        assertNull(build("execute", "mode" to "custom", "prefix" to "as @a", "command" to ""))
+    }
+
+    @Test
+    fun `execute 的目标与方块都有补全候选`() {
+        val target = spec("execute").params.first { it.key == "target" }
+        assertTrue("目标要有实体候选", (target.suggestions?.size ?: 0) > 10)
+
+        val block = spec("execute").params.first { it.key == "block" }
+        assertTrue("方块要有候选", (block.suggestions?.size ?: 0) > 100)
     }
 
     // =======================================================================

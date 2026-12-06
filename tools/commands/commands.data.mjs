@@ -815,16 +815,39 @@ tpl('xp', '给玩家增加或扣除经验', CAT.player, [
 //    以及 `execute store ...`，填进去基岩版会解析失败。
 //    condition 是自由文本（允许玩家拼 `if block ~ ~-1 ~ stone` 这类组合），
 //    所以这里只能靠提示与说明约束，不做语法校验。
+// 子命令按固定顺序拼：align → anchored → as → at → facing → in → positioned → rotated → run。
+// 这里把最常用的几种组合做成独立档，好处是**目标/方块/坐标都能补全** ——
+// 早先是一个自由文本的 condition，看着像语法残废，也补不出任何东西。
 variant('execute', '以指定身份 / 条件执行命令（新版子命令语法）', CAT.player, [
-  { k: 'target', n: '执行者', t: 'selector', r: false, h: '留空则不改变执行者' },
-  { k: 'condition', n: '条件', r: false, h: '仅支持：if/unless block | blocks | entity | score。如 if entity @s[tag=队长]' },
-  { k: 'command', n: '要执行的命令' },
+  {
+    k: 'mode', n: '执行方式', t: 'choice', d: 'as',
+    c: ['as', 'as_at', 'at', 'positioned', 'if_block', 'if_entity', 'unless_entity', 'align', 'custom'],
+    l: ['换个执行者', '执行者+位置', '只换位置', '指定坐标', '方块条件', '实体存在', '实体不存在', '坐标对齐', '自己拼子命令'],
+    h: 'as=换个执行者；as_at=执行者+位置都换；positioned=指定坐标；' +
+      'if_block=坐标处的方块符合才执行；if_entity=实体存在才执行；unless_entity=发过来；' +
+      'align=坐标对齐到方块；custom=自己拼子命令',
+  },
+  { k: 'target', n: '目标', t: 'selector', r: false, d: '@s', s: 'entities', h: 'as / at / if entity 用' },
+  { k: 'x', n: 'X', r: false, d: '~' },
+  { k: 'y', n: 'Y', r: false, d: '~' },
+  { k: 'z', n: 'Z', r: false, d: '~' },
+  { k: 'block', n: '方块', r: false, d: 'stone', s: 'blocks', h: 'if block 用，如 stone / minecraft:diamond_ore' },
+  {
+    k: 'prefix', n: '自定义子命令', r: false,
+    h: '如 as @a at @s if block ~ ~-1 ~ stone（顺序必须是 align/anchored/as/at/facing/in/positioned/rotated）',
+  },
+  { k: 'command', n: '要执行的命令', h: '如 say 你好；不用写开头的斜杠' },
 ], [
-  { require: ['target', 'condition', 'command'], text: 'execute as {target} at @s {condition} run {command}' },
-  { require: ['target', 'command'], text: 'execute as {target} at @s run {command}' },
-  { require: ['condition', 'command'], text: 'execute {condition} run {command}' },
-  { require: ['command'], text: 'execute run {command}' },
-  { text: 'execute' },
+  { require: { mode: 'as' }, text: 'execute as {target} run {command}' },
+  { require: { mode: 'as_at' }, text: 'execute as {target} at @s run {command}' },
+  { require: { mode: 'at' }, text: 'execute at {target} run {command}' },
+  { require: { mode: 'positioned' }, text: 'execute positioned {x} {y} {z} run {command}' },
+  { require: { mode: 'if_block' }, text: 'execute if block {x} {y} {z} {block} run {command}' },
+  { require: { mode: 'if_entity' }, text: 'execute if entity {target} run {command}' },
+  { require: { mode: 'unless_entity' }, text: 'execute unless entity {target} run {command}' },
+  { require: { mode: 'align' }, text: 'execute align xyz run {command}' },
+  { require: { mode: 'custom' }, text: 'execute {prefix} run {command}' },
+  { text: 'execute run {command}' },
 ]);
 
 tpl('spreadplayers', '把实体随机散布在一片区域里（做小游戏开局很好用）', CAT.player, [

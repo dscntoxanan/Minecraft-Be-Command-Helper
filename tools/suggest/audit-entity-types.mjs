@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 
 const DIR = 'D:\\Agent\\Deepseek\\CommandAssistant\\tools\\suggest';
-const SUGGEST = 'D:\\Agent\\Deepseek\\CommandAssistant\\app\\src\\main\\java\\com\\xanan\\cmdhelper\\json\\Suggest.kt';
+const SUGGEST = 'D:\\Agent\\Deepseek\\CommandAssistant\\app\\src\\main\\java\\ca\\xanan\\top\\json\\Suggest.kt';
 
 const client = await fetch('https://api.github.com/repos/Mojang/bedrock-samples/contents/resource_pack/entity', {
   headers: { 'User-Agent': 'dsh-command-assistant' },

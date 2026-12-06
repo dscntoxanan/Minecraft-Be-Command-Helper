@@ -256,15 +256,21 @@ class CommandBuilderTest {
     @Test
     fun `execute 使用新版子命令语法`() {
         val spec = CommandLibrary.find("execute")!!
+        // 走 custom 档能把任意合法子命令链拼起来
         assertEquals(
             "execute as @a at @s if entity @s[tag=队长] run say 你好",
             spec.build(
                 mapOf(
-                    "target" to "@a",
-                    "condition" to "if entity @s[tag=队长]",
+                    "mode" to "custom",
+                    "prefix" to "as @a at @s if entity @s[tag=队长]",
                     "command" to "say 你好"
                 )
             )
+        )
+        // 默认档只换执行者（UI 会给 mode 预填 as，这里显式写出同样的效果）
+        assertEquals(
+            "execute as @a run say 你好",
+            spec.build(mapOf("mode" to "as", "target" to "@a", "command" to "say 你好"))
         )
     }
 

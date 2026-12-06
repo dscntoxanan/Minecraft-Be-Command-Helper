@@ -10,8 +10,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const DIR = 'D:\\Agent\\Deepseek\\CommandAssistant\\tools\\suggest';
-const SUGGEST = 'D:\\Agent\\Deepseek\\CommandAssistant\\app\\src\\main\\java\\com\\xanan\\cmdhelper\\json\\Suggest.kt';
-const OUT = 'D:\\Agent\\Deepseek\\CommandAssistant\\app\\src\\main\\java\\com\\xanan\\cmdhelper\\json\\EntityFamilies.kt';
+const SUGGEST = 'D:\\Agent\\Deepseek\\CommandAssistant\\app\\src\\main\\java\\ca\\xanan\\top\\json\\Suggest.kt';
+const OUT = 'D:\\Agent\\Deepseek\\CommandAssistant\\app\\src\\main\\java\\ca\\xanan\\top\\json\\EntityFamilies.kt';
 
 /** 手工中文名：键是官方族名。只写有把握的，剩下交给实体词表或保留英文。 */
 const FAMILY_CN = {
