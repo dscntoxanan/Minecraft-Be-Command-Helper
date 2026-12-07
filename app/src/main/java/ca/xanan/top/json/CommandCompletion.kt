@@ -979,15 +979,17 @@ object CommandCompletion {
         }
         if (byKey.isNotEmpty()) return byKey.map { Item(it.id, it.name, it.id) }
 
-        val byCommand = when (spec.keyword) {
-            "give", "replaceitem" -> Suggest.giveableItems
-            "summon" -> Suggest.entities
-            "effect" -> Suggest.effects
-            "setblock", "fill" -> Suggest.blocks
-            "gamemode" -> Suggest.gameModes
-            else -> emptyList()
-        }
-        return byCommand.map { Item(it.id, it.name, it.id) }
+        // ⚠️ 这里**不要**按命令关键字兜底给词表。
+        //
+        // 早先有一层 `when (spec.keyword) { "setblock", "fill" -> Suggest.blocks; ... }`，
+        // 本意是给"没配 s 的旧参数"兜个底，实际效果是：`/fill` 刚打完命令名、光标在
+        // **第一个坐标参数**上时，面板直接列出全部方块（实测截图）。坐标参数没有候选，
+        // 该给出的是空列表而不是别人的词表。
+        //
+        // 现在所有真正需要词表的参数都已经显式声明了 `s:`（give.item、setblock.block、
+        // fill.block、summon.entity、effect.effect、gamemode.mode …），byKey 一层足够，
+        // 按关键字兜底只会让位置错开。要加新词表请给参数加 `s:`，别在这里加分支。
+        return emptyList()
     }
 
     /**
