@@ -52,8 +52,8 @@ android {
         applicationId 'ca.xanan.top'
         minSdk 24
         targetSdk 36
-        versionCode 12
-        versionName '1.2.1-r2'
+        versionCode 13
+        versionName '1.2.1-r3'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 

@@ -95,6 +95,30 @@ class SelectorLibraryTest {
     }
 
     @Test
+    fun `一条命令里有多个选择器时后面的也能识别`() {
+        // 站长报的「目标选择器有 bug」：`/give @s[` 单独能补，
+        // 但放进 execute 后面（前面已经有一个 @e）就补不出来。
+        // 根因是 analyze() 用 find() 只取**第一个** `@xxx`，
+        // 于是判定「[ 后面还跟着一大段文字」→ 当成不在选择器里。
+        val two = SelectorCompletion.analyze("/execute as @e[type=zombie] at @s run give @s[")
+        assertNotNull("第二个选择器也应被识别", two)
+        assertEquals("@s", two!!.variable)
+        assertTrue(two.expectingArgument)
+
+        // 中间那个选择器本身也要识别
+        val middle = SelectorCompletion.analyze("/execute as @e[")
+        assertNotNull(middle)
+        assertEquals("@e", middle!!.variable)
+
+        // 三个选择器，最后那个
+        val three = SelectorCompletion.analyze(
+            "/execute as @a[tag=x] at @s run tellraw @p[",
+        )
+        assertNotNull(three)
+        assertEquals("@p", three!!.variable)
+    }
+
+    @Test
     fun `不在选择器里时不误判`() {
         assertNull(SelectorCompletion.analyze("/give @s diamond_sword"))
         assertNull(SelectorCompletion.analyze("/titleraw @a title"))

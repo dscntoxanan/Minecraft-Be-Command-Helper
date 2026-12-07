@@ -64,9 +64,18 @@ object SelectorCompletion {
         if (bracketStart < 0) return null
 
         // `[` 左边必须紧跟一个选择器变量，否则可能是数组语法（JSON 里的 []）
+        //
+        // ⚠️ 必须用 findAll(...).last()，不能用 find()！
+        // `find()` 只返回**第一个**匹配，而一条命令里经常有多个选择器：
+        //   `/execute as @e[type=zombie] at @s run give @s[`
+        //                         ↑第一个 @e        ↑真正在补的是最后一个 @s
+        // 用 find() 会拿到 @e、算出"后面还有一大段文字"，于是判定"不在选择器里"，
+        // 第二个及之后的选择器**全部补不出候选** —— 站长报的"目标选择器有 bug"
+        // 就是这个（`/give @s[` 单独用能补，放在 execute 后面就不能补）。
         val head = before.substring(0, bracketStart)
-        val variable = SELECTOR_RE.find(head)?.value ?: return null
-        if (head.trimEnd().length != (SELECTOR_RE.find(head)?.range?.last ?: -1) + 1) return null
+        val match = SELECTOR_RE.findAll(head).lastOrNull() ?: return null
+        if (head.trimEnd().length != match.range.last + 1) return null
+        val variable = match.value
 
         // 取方括号里光标之前那一段
         val inner = before.substring(bracketStart + 1)

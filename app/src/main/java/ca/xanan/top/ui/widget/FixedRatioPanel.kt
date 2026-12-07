@@ -34,7 +34,22 @@ class FixedRatioPanel @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (fullscreen) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            // ⚠️ 这里**必须**把父给的可用高度当 EXACTLY 用，不能直接把它传下去。
+            //
+            // `panel` 在 panel_overlay.xml 里是 `wrap_content` + `gravity="bottom"`，
+            // 所以 FrameLayout 给下来的是 **AT_MOST**；AT_MOST 下 LinearLayout 只按
+            // 内容高度量自己，内容不满屏就**不铺满**——表现就是"点了全屏但面板还是
+            // 一小条"，只有窗口高度自己也变成 MATCH_PARENT 的那一瞬间才正常。
+            // 实测踩过：本机 1080x2340 上全屏后 panel 仍是 ~1200px。
+            val available = MeasureSpec.getSize(heightMeasureSpec)
+            if (available > 0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                super.onMeasure(
+                    widthMeasureSpec,
+                    MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY)
+                )
+            } else {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
             return
         }
 

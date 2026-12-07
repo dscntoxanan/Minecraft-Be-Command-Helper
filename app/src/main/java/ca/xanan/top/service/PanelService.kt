@@ -360,9 +360,18 @@ class PanelService : Service(), LifecycleOwner {
         // 上限给到 75%：横屏时输入法能占到屏幕一半以上，卡在 screenH/2 会导致抬得不够。
         val ime = imeHeightPx.coerceIn(0, (screenHeight * 0.75f).toInt())
 
+        // ★ 全屏时窗口必须贴顶贴底，`y` 一律从 0 起算。
+        //
+        // 之前这里是 `y = manualOffsetY`，于是只要玩家把悬浮窗往下拖过一点点，
+        // 之后切全屏（或键盘收起）窗口就带着那个正偏移整体**下移**，顶部被裁掉，
+        // 看着像"全屏没铺满、还跟着键盘往下平移"——实测被站长抓到。
+        // 全屏形态下拖动偏移没有意义，直接弃用（切回悬浮窗时 manualOffsetY 仍是原值，
+        // 位置不会丢）。
+        val baseY = if (fullscreen) 0 else manualOffsetY
+
         if (ime <= 0) {
             heightAdjusted = false
-            panelParams.y = manualOffsetY
+            panelParams.y = baseY
             panelParams.height = if (fullscreen) {
                 WindowManager.LayoutParams.MATCH_PARENT
             } else {
@@ -375,9 +384,14 @@ class PanelService : Service(), LifecycleOwner {
             val natural = if (naturalHeight > 0) naturalHeight else area
 
             heightAdjusted = true
-            panelParams.y = manualOffsetY - ime
-            panelParams.height = minOf(natural, area - ime)
-                .coerceAtLeast(area / 3)
+            panelParams.y = baseY - ime
+            // 全屏：键盘占掉多少就让出多少，剩下的全给面板（不再受 naturalHeight 限制，
+            // 否则键盘一弹面板就缩成半截，收起后如果不重新采样就一直是半截）。
+            panelParams.height = if (fullscreen) {
+                (area - ime).coerceAtLeast(area / 2)
+            } else {
+                minOf(natural, area - ime).coerceAtLeast(area / 3)
+            }
         }
 
         if (panelAttached) {
@@ -673,11 +687,18 @@ class PanelService : Service(), LifecycleOwner {
     private fun toggleFullscreen() {
         fullscreen = !fullscreen
         binding.panel.fullscreen = fullscreen
+        // 全屏是"贴满屏幕"，拖动偏移在这里没有意义；不清掉的话切回悬浮窗之前
+        // 会一直带着一个正偏移，窗口整体下移。
+        if (fullscreen) manualOffsetY = 0
         // 形态变了要重算高度；键盘还开着的话也要继续让开它，所以统一走这一个入口。
         applyWindowGeometry()
-        // 全屏/悬浮窗的高度基准不同，切完要重新量一次（键盘开着时 capturePanelMetrics
-        // 会自己跳过，等键盘收起后的下一次采样）。
-        runCatching { binding.root.post { capturePanelMetrics() } }
+        // `fullscreen` 改的是 View 自己的测量策略（见 FixedRatioPanel.onMeasure），
+        // 不 requestLayout 的话下一帧不会重新量，面板还停在上一个形态的高度上。
+        runCatching {
+            binding.panel.requestLayout()
+            binding.root.requestLayout()
+            binding.root.post { capturePanelMetrics() }
+        }
     }
 
     // =======================================================================
