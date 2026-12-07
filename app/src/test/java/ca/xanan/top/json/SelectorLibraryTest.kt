@@ -296,4 +296,46 @@ class SelectorLibraryTest {
         val items = complete("/give @s diamond_sw").items
         assertTrue("物品候选应还在", items.any { it.value == "diamond_sword" })
     }
+
+    // ── 替换区间：点候选不能吃掉前面已经打好的内容 ──────────────────────────
+
+    /** 点候选后的完整结果（含 apply 补的空格）。 */
+    private fun pick(input: String, value: String): String {
+        val result = complete(input)
+        val item = result.items.firstOrNull { it.value == value }
+        assertNotNull("`$input` 的候选里没有 `$value`，实际有：${result.items.map { it.value }}", item)
+        return CommandCompletion.apply(input, result, item!!).first
+    }
+
+    @Test
+    fun `在方括号里补值不会吃掉选择器本体`() {
+        // 站长报的原样场景：`/give @s[type=` 点 player 曾变成 `/give player[type=`，
+        // 因为替换区间被截到 `[` 之前（正好是 `@s`）。
+        val merged = pick("/give @s[type=", "player")
+        assertTrue("@s 被吃掉了：$merged", merged.startsWith("/give @s[type=player"))
+    }
+
+    @Test
+    fun `在方括号里补值只替换等号右边的半截`() {
+        val merged = pick("/give @s[type=zom", "zombie")
+        assertTrue("旧值没被替换干净：$merged", merged.startsWith("/give @s[type=zombie"))
+        assertTrue("残留了 zom：$merged", !merged.startsWith("/give @s[type=zomzombie"))
+    }
+
+    @Test
+    fun `已经有别的参数时补值只动最后一段`() {
+        // `@s[type=zombie,family=` 光标在 family= 后面，替换区间必须是 `family=` 之后，
+        // 不能碰前面的 `type=zombie`。
+        val merged = pick("/give @s[type=zombie,family=", "monster")
+        assertTrue("前面的 type=zombie 被吃掉了：$merged", merged.startsWith("/give @s[type=zombie,family=monster"))
+    }
+
+    @Test
+    fun `补参数名时替换的是名字本身`() {
+        // 还没打等号 → 补的是键，替换 `ty`，不能把 `@s[` 一起换掉。
+        // 键候选自带等号（`type=`），点完正好接着填值。
+        val merged = pick("/give @s[ty", "type=")
+        assertTrue("键没补对：$merged", merged.startsWith("/give @s[type="))
+        assertTrue("选择器本体被吃掉了：$merged", merged.contains("@s["))
+    }
 }

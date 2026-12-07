@@ -489,7 +489,9 @@ data class CommandSpec(
                 ParamType.TEXT, ParamType.LONG_TEXT -> "文本"
                 ParamType.NUMBER -> "整数"
                 ParamType.BOOLEAN -> "true/false"
-                ParamType.CHOICE -> param.choices.joinToString("/")
+                // 有中文标签就显示中文，玩家不用去猜 add/remove 是什么
+                ParamType.CHOICE ->
+                    (param.suggestionLabels.ifEmpty { param.choices }).joinToString("/")
                 ParamType.JSON -> "JSON"
                 ParamType.SELECTOR -> "实体"
             }
@@ -505,7 +507,8 @@ data class CommandSpec(
             ParamType.TEXT, ParamType.LONG_TEXT -> "文本"
             ParamType.NUMBER -> "整数"
             ParamType.BOOLEAN -> "true / false"
-            ParamType.CHOICE -> param.choices.joinToString(" / ")
+            ParamType.CHOICE ->
+                (param.suggestionLabels.ifEmpty { param.choices }).joinToString(" / ")
             ParamType.JSON -> "JSON 组件"
             ParamType.SELECTOR -> "目标选择器"
         }

@@ -19,11 +19,13 @@ class SyntaxHelpTest {
 
     @Test
     fun `语法模板把必填参数写成尖括号占位符`() {
-        val spec = CommandLibrary.find("scoreboard players set")!!
-        assertEquals(
-            "scoreboard players set <玩家 / 假玩家名:文本> <目标名:文本> <分数:整数>",
-            spec.syntaxTemplate()
-        )
+        val spec = CommandLibrary.find("scoreboard")!!
+        val tpl = spec.syntaxTemplate()
+        // 必填参数写成 <标签:类型>，可选参数写成 [标签:类型]
+        assertTrue("没写成尖括号：$tpl", tpl.startsWith("scoreboard <"))
+        assertTrue("缺少参数标签：$tpl", tpl.contains("<目标:文本"))
+        assertTrue("缺少类型后缀：$tpl", tpl.contains(":文本>"))
+        assertTrue("下拉参数没列中文候选：$tpl", tpl.contains("<对象:目标/玩家>"))
     }
 
     @Test
@@ -104,19 +106,19 @@ class SyntaxHelpTest {
         // 用被测代码本身（CommandLibrary.match），不是测试里另抄一份规则 ——
         // 抄一份的话，实现改了测试还是绿的，等于没测。
         assertEquals(
-            "scoreboard players set",
+            "scoreboard",
             CommandLibrary.match("scoreboard players set @s 分数 1")?.keyword
         )
         assertEquals(
-            "scoreboard objectives add",
+            "scoreboard",
             CommandLibrary.match("/scoreboard objectives add 分数 dummy")?.keyword
         )
         assertEquals(
-            "scoreboard objectives setdisplay",
+            "scoreboard",
             CommandLibrary.match("scoreboard objectives setdisplay sidebar 分数")?.keyword
         )
-        // 多词命令必须严格按词边界匹配：输入 "scoreboard objectives" 不该乱认一个。
-        assertNull(CommandLibrary.match("scoreboard objectives"))
+        // 现在没有多词命令了：`scoreboard objectives` 应当认出 scoreboard 本身
+        assertEquals("scoreboard", CommandLibrary.match("scoreboard objectives")?.keyword)
         assertNull(CommandLibrary.match("这个是随便打的"))
     }
 

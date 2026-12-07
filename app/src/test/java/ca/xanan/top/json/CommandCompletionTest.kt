@@ -50,28 +50,6 @@ class CommandCompletionTest {
         assertEquals(CommandCompletion.Stage.COMMAND_NAME, result.stage)
         assertTrue(result.items.any { it.value == "give" })
     }
-
-    @Test
-    fun `多词命令给出续写提示`() {
-        val result = complete("scoreboard")
-        val values = result.items.map { it.value }
-        assertTrue("应提示 players：$values", values.contains("scoreboard players"))
-        assertTrue("应提示 objectives：$values", values.contains("scoreboard objectives"))
-    }
-
-    @Test
-    fun `多词命令的中间层带中文提示`() {
-        // 打 /scoreboard 时只看到两个纯英文，玩家不知道各自下面有什么。
-        // 中间层的 detail 要能列出"以它开头的完整命令的中文名末段"。
-        val items = complete("scoreboard").items
-        val players = items.first { it.value == "scoreboard players" }
-        assertTrue("players 层缺中文说明：${players.detail}", players.detail.contains("设置分数"))
-        assertTrue("players 层缺中文说明：${players.detail}", players.detail.contains("加分"))
-        val objectives = items.first { it.value == "scoreboard objectives" }
-        assertTrue("objectives 层缺中文说明：${objectives.detail}", objectives.detail.contains("新建"))
-        assertTrue("objectives 层缺中文说明：${objectives.detail}", objectives.detail.contains("列表"))
-    }
-
     @Test
     fun `所有中间层都有非空说明`() {
         // 逐层推进出来的每一层要么是完整命令（有 description），要么是中间层（有 childAliases）。
@@ -82,17 +60,6 @@ class CommandCompletionTest {
             }
         }
     }
-
-    @Test
-    fun `多词命令打到一半时只提示能接上的`() {
-        val values = complete("scoreboard players").items.map { it.value }
-        assertTrue(values.contains("scoreboard players set"))
-        assertTrue(values.contains("scoreboard players add"))
-        assertTrue(values.contains("scoreboard players test"))
-        // objectives 那条接不上 players，不能出现
-        assertTrue(values.none { it == "scoreboard objectives add" })
-    }
-
     // ── 逐层推进（站长报的：打 /score 一次列出 12 条 scoreboard）──────────────
 
     @Test
@@ -105,106 +72,12 @@ class CommandCompletionTest {
             values.none { it == "scoreboard objectives add" || it == "scoreboard players set" },
         )
     }
-
-    @Test
-    fun `打完首词时只给第二层`() {
-        val values = complete("/scoreboard").items.map { it.value }
-        assertEquals(listOf("scoreboard objectives", "scoreboard players"), values)
-    }
-
-    @Test
-    fun `第二层打完才给叶子命令`() {
-        val values = complete("/scoreboard objectives").items.map { it.value }
-        assertEquals(
-            listOf(
-                "scoreboard objectives add",
-                "scoreboard objectives list",
-                "scoreboard objectives remove",
-                "scoreboard objectives setdisplay",
-            ),
-            values,
-        )
-    }
-
-    @Test
-    fun `词打到一半时只给这个词本身`() {
-        val values = complete("/scoreboard p").items.map { it.value }
-        assertEquals(listOf("scoreboard players"), values)
-    }
-
-    @Test
-    fun `点完一层候选后带着空格还能继续下一层`() {
-        // 逐层补全后点 `scoreboard` 得到 `/scoreboard `（有尾随空格），
-        // 此时以前会返回 UNKNOWN 让面板一片空白。
-        val result = complete("/scoreboard ")
-        assertEquals(CommandCompletion.Stage.COMMAND_NAME, result.stage)
-        assertEquals(
-            listOf("scoreboard objectives", "scoreboard players"),
-            result.items.map { it.value },
-        )
-    }
-
-    @Test
-    fun `半截词也能推进到下一层`() {
-        assertEquals(listOf("time query"), complete("/time q").items.map { it.value })
-        // weather 既是独立命令、又是 weather query 的首词，也要能推进
-        assertEquals(listOf("weather query"), complete("/weather q").items.map { it.value })
-    }
-
-    @Test
-    fun `逐层点选能一路拼出完整命令`() {
-        var text = "/score"
-        var result = complete(text)
-        assertEquals(listOf("scoreboard"), result.items.map { it.value })
-        text = CommandCompletion.apply(text, result, result.items[0]).first
-        assertEquals("/scoreboard ", text)
-
-        result = complete(text)
-        assertEquals(
-            listOf("scoreboard objectives", "scoreboard players"),
-            result.items.map { it.value },
-        )
-        text = CommandCompletion.apply(text, result, result.items.first { it.value.endsWith("players") }).first
-        assertEquals("/scoreboard players ", text)
-
-        result = complete(text)
-        assertTrue(result.items.map { it.value }.contains("scoreboard players set"))
-        assertEquals(CommandCompletion.Stage.COMMAND_NAME, result.stage)
-    }
-
     /**
      * 全量审计：**每一条多词命令的每一层前缀**都不许跨层直出叶子。
      *
      * 这是"全量排查"的机器化版本 —— 以后新增多词命令（比如又加了 `execute if …`），
      * 只要它违反了逐层规则，这条测试就会指名道姓地报出来，不用再靠人工发现。
      */
-    @Test
-    fun `全量-多词命令每层前缀都不跨层`() {
-        val multiWord = CommandLibrary.all.filter { it.keyword.contains(' ') }
-        assertTrue("词库里应该有多词命令", multiWord.isNotEmpty())
-
-        val violations = mutableListOf<String>()
-        multiWord.forEach { spec ->
-            val words = spec.keyword.split(' ')
-            // 逐层检查：首词、前两词、前三词……（完整关键字走参数阶段，不在此列）
-            for (depth in 1 until words.size) {
-                val typed = words.take(depth).joinToString(" ")
-                val values = complete("/$typed").items.map { it.value }
-
-                if (values.isEmpty()) {
-                    violations += "「/$typed」没有任何候选（应给出下一层）"
-                    continue
-                }
-                // 比 typed 深一层以上的候选 = 跨层
-                val tooDeep = values.filter { v -> v.split(' ').size > depth + 1 }
-                if (tooDeep.isNotEmpty()) {
-                    violations += "「/$typed」跨层直出：$tooDeep"
-                }
-            }
-        }
-        assertTrue("逐层推进被违反：\n" + violations.joinToString("\n"), violations.isEmpty())
-    }
-
     /**
      * 全量审计：**每条多词命令的首词打一半**时，候选只能是「一个词」。
      *
@@ -422,16 +295,6 @@ class CommandCompletionTest {
         val (merged, _) = CommandCompletion.apply("/give @s dia", result, item)
         assertEquals("/give @s diamond_sword ", merged)
     }
-
-    @Test
-    fun `打完一整条多词命令后直接进入参数阶段`() {
-        val result = complete("scoreboard players set")
-        assertEquals(CommandCompletion.Stage.ARGUMENT, result.stage)
-        assertNotNull(result.matchedCommand)
-        assertEquals("scoreboard players set", result.matchedCommand!!.keyword)
-        assertEquals(0, result.currentParamIndex)
-    }
-
     @Test
     fun `无法识别的输入不报错`() {
         val result = complete("这不是命令")
@@ -1071,45 +934,6 @@ class CommandCompletionTest {
         assertEquals("gamemode", complete("/游戏模式").matchedCommand?.keyword)
         assertEquals("fill", complete("/填充方块").matchedCommand?.keyword)
     }
-
-    @Test
-    fun `打中文但还没打完时给出命令候选`() {
-        // 别名匹配不到整条时，应退回"命令名候选"让玩家挑。
-        // 注意：别名能**整条命中**时（如 `/粒子`）会直接进参数阶段，这是刻意的 —— 少点一次。
-        val items = complete("/计分板").items.map { it.value }
-        assertTrue("打 /计分板 应给出计分板相关命令：$items", items.any { it.startsWith("scoreboard") })
-        assertTrue(items.contains("scoreboard objectives add"))
-    }
-
-    @Test
-    fun `中文命令名的候选里显示中文但插入英文关键字`() {
-        // 用"还没打完"的输入去看候选（整条命中时直接进参数阶段了）
-        val items = complete("/计分板目标").items
-        val hit = items.firstOrNull { it.value == "scoreboard objectives add" }
-        assertNotNull("候选里应有 scoreboard objectives add：${items.take(3).map { it.value }}", hit)
-        assertTrue("应显示中文名：${hit!!.label}", hit.label.contains("计分板"))
-
-        val result = complete("/计分板目标")
-        val (merged, _) = CommandCompletion.apply("/计分板目标", result, hit, appendSpace = false)
-        // 输入里的 `/` 是原有的，替换的只是命令名那一段
-        assertEquals("插入的必须是英文关键字", "/scoreboard objectives add", merged)
-    }
-
-    @Test
-    fun `多词命令的中文名也能匹配`() {
-        // ⚠️ 这里原来用的是 `team add`（队伍 创建），
-        //    但 team 是 Java 专有命令，已按维基从基岩版命令库里删除
-        //    （见 BedrockSyntaxTest 与核对报告）。换成其它带空格的中文别名。
-        assertEquals("scoreboard objectives add", complete("/计分板目标 新建").matchedCommand?.keyword)
-        assertEquals("structure save", complete("/结构 保存").matchedCommand?.keyword)
-        assertEquals("schedule delay add", complete("/计划任务 延迟").matchedCommand?.keyword)
-        // 只打一部分时应给出候选，而不是一条都没有
-        assertTrue(
-            "打 /计分板 应给出候选：${complete("/计分板").items.take(3).map { it.value }}",
-            complete("/计分板").items.isNotEmpty()
-        )
-    }
-
     @Test
     fun `每条命令都配了中文名`() {
         val missing = CommandLibrary.all.filter { it.aliases.isEmpty() }

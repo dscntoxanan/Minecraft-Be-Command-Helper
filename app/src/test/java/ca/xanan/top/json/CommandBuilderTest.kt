@@ -192,22 +192,22 @@ class CommandBuilderTest {
         //      setdisplay belowname [objective]
         //    也就是 **list 也接受排序参数**，只有 belowname 不接受。
         //    早先写成"只有 sidebar 才输出排序"，把 list 的排序能力漏掉了。
-        val spec = CommandLibrary.find("scoreboard objectives setdisplay")!!
+        val spec = CommandLibrary.find("scoreboard")!!
 
         // list + 排序：要输出
         assertEquals(
             "scoreboard objectives setdisplay list 分数 ascending",
-            spec.build(mapOf("slot" to "list", "objective" to "分数", "order" to "ascending"))
+            spec.build(mapOf("branch" to "objectives", "action" to "setdisplay", "slot" to "list", "objective" to "分数", "order" to "ascending"))
         )
         // sidebar + 排序：要输出
         assertEquals(
             "scoreboard objectives setdisplay sidebar 分数 descending",
-            spec.build(mapOf("slot" to "sidebar", "objective" to "分数", "order" to "descending"))
+            spec.build(mapOf("branch" to "objectives", "action" to "setdisplay", "slot" to "sidebar", "objective" to "分数", "order" to "descending"))
         )
         // belowname：**不**接受排序
         assertEquals(
             "scoreboard objectives setdisplay belowname 分数",
-            spec.build(mapOf("slot" to "belowname", "objective" to "分数", "order" to "descending"))
+            spec.build(mapOf("branch" to "objectives", "action" to "setdisplay", "slot" to "belowname", "objective" to "分数", "order" to "descending"))
         )
     }
 

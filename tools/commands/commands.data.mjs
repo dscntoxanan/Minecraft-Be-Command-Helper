@@ -86,8 +86,6 @@ export const COMMAND_CN = {
   playsound: '音效 / 播放声音',
   stopsound: '停止音效',
   camera: '镜头 / 运镜',
-  'camerashake add': '镜头抖动',
-  'camerashake stop': '停止镜头抖动',
   fog: '迷雾',
   'music play': '播放音乐',
   'music stop': '停止音乐',
@@ -186,6 +184,23 @@ export const COMMAND_CN = {
   'bossbar remove': 'Boss 血条 / 删除血条',
   'bossbar list': 'Boss 血条 / 列出血条',
   trigger: '触发器 / 玩家自触发',
+  achievement: '成就 / 成就授予',
+  world_age: '世界年龄',
+  spawnParticleEmitter: '粒子发射器 / 粒子源',
+  clearrealmevents: 'Realm 事件 / 清除 Realm 事件',
+  scoreboard: '计分板 / 记分板',
+  time: '时间',
+  screenshake: '镜头抖动 / 晃动',
+  music: '音乐',
+  structure: '结构',
+  dialogue: '对话',
+  schedule: '计划任务 / 定时',
+  bossbar: 'Boss 血条 / 血条',
+  permissions: '权限 / 服务器权限',
+  recipes: '配方',
+  setmovementauthority: '移动校验',
+  transferserver: '转服 / 转移服务器',
+
 };
 
 const commands = [];
@@ -208,7 +223,7 @@ const variant = (keyword, description, category, params, variants, opts = {}) =>
 //   titleraw JSON，能上色、能加点击事件
 // 名字只差三个字母，玩家手打 `/title` 时多半其实想要 titleraw。
 // 所以在 title 上声明 alternatives，补全时先让用户选一次（见 CommandSpec.alternatives）。
-variant('titleraw', '在屏幕上显示 JSON 文本（标题 / 副标题 / 动作栏）', CAT.text, [
+variant('titleraw', 'JSON 标题', CAT.text, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'position', n: '显示位置', t: 'choice', d: 'title', c: ['title', 'subtitle', 'actionbar'] },
   { k: 'action', n: '操作', t: 'choice', d: 'show', c: ['show', 'times', 'clear', 'reset'], h: 'show = 直接显示后面的 JSON；times/clear/reset 见各自写法' },
@@ -229,12 +244,12 @@ variant('titleraw', '在屏幕上显示 JSON 文本（标题 / 副标题 / 动�
   { text: '' },
 ], { variantNote: 'JSON（可上色）' });
 
-tpl('tellraw', '给玩家发送一条 JSON 消息（聊天栏）', CAT.text, [
+tpl('tellraw', 'JSON 消息', CAT.text, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'json', n: 'JSON 组件', t: 'json' },
 ], 'tellraw {target} {json}', { variantNote: 'JSON（可上色）' });
 
-variant('title', '显示普通文本标题（不支持样式，要颜色请用 titleraw）', CAT.text, [
+variant('title', '标题', CAT.text, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'position', n: '显示位置', t: 'choice', d: 'title', c: ['title', 'subtitle', 'actionbar'] },
   { k: 'action', n: '操作', t: 'choice', d: 'show', c: ['show', 'times', 'clear', 'reset'], h: 'show = 直接显示后面的文本；times = 设置淡入停留淡出；clear / reset 不需要文本' },
@@ -256,13 +271,13 @@ variant('title', '显示普通文本标题（不支持样式，要颜色请用 t
   variantNote: '纯文本',
 });
 
-tpl('say', '以系统身份向所有人发一条消息', CAT.text, [
+tpl('say', '系统广播', CAT.text, [
   { k: 'message', n: '消息内容', t: 'long' },
 ], 'say {message}');
 
 // `tell` / `tellraw` 是同一族：前者纯文本、后者 JSON（能上色）。
 // 与 title / titleraw 同一套机制，见上面 title 的说明。
-tpl('tell', '给指定玩家发私聊消息', CAT.text, [
+tpl('tell', '私聊', CAT.text, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'message', n: '消息内容', t: 'long' },
 ], 'tell {target} {message}', {
@@ -270,14 +285,14 @@ tpl('tell', '给指定玩家发私聊消息', CAT.text, [
   variantNote: '纯文本',
 });
 
-tpl('me', '以动作形式发言（* 玩家名 …）', CAT.text, [
+tpl('me', '动作发言', CAT.text, [
   { k: 'action', n: '动作描述', t: 'long' },
 ], 'me {action}');
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 物品
 // ═════════════════════════════════════════════════════════════════════════════
-variant('give', '给予物品，可附带自定义名称、附魔、属性等组件', CAT.item, [
+variant('give', '给予物品', CAT.item, [
   { k: 'target', n: '目标', t: 'selector', d: '@s' },
   { k: 'item', n: '物品 ID', h: '如 diamond_sword，可带命名空间 minecraft:', s: 'items' },
   { k: 'amount', n: '数量', t: 'number', r: false, d: '1' },
@@ -291,7 +306,7 @@ variant('give', '给予物品，可附带自定义名称、附魔、属性等组
   { text: '' },
 ]);
 
-variant('replaceitem', '替换容器或实体身上的物品', CAT.item, [
+variant('replaceitem', '替换物品', CAT.item, [
   { k: 'kind', n: '类型', t: 'choice', d: 'entity', c: ['entity', 'block'], h: 'entity = 换实体身上的；block = 换容器方块里的' },
   // entity 分支用 target（选择器），block 分支用坐标。两个都留着，按 kind 生成。
   { k: 'target', n: '目标实体', t: 'selector', r: false, d: '@s' },
@@ -312,7 +327,7 @@ variant('replaceitem', '替换容器或实体身上的物品', CAT.item, [
   { text: '' },
 ]);
 
-variant('clear', '从玩家物品栏里清除物品', CAT.item, [
+variant('clear', '清除物品', CAT.item, [
   { k: 'target', n: '目标', t: 'selector', d: '@s' },
   { k: 'item', n: '物品 ID', r: false, s: 'items', h: '留空 = 清空全部物品' },
   { k: 'data', n: '数据值', t: 'number', r: false, d: '0' },
@@ -329,89 +344,82 @@ variant('clear', '从玩家物品栏里清除物品', CAT.item, [
 // ═════════════════════════════════════════════════════════════════════════════
 // 计分板
 // ═════════════════════════════════════════════════════════════════════════════
-tpl('scoreboard objectives add', '新建一个计分板目标', CAT.score, [
-  { k: 'objective', n: '目标名' },
-  // ⚠️ 基岩版**只支持 dummy**。维基参数说明原文：
+// ── 计分板（objectives / players 两族、十种操作，全部合成一条母指令）────
+//
+// 规则：子命令不再单列成一级词条。原来这里堆了 12 条
+// `scoreboard objectives add`、`scoreboard players set` …
+// 列表里同名母指令占满一屏，玩家找东西全靠记「第几个」。
+// 现在改成「先选对象（目标/玩家），再选操作」，只有一条 `scoreboard`。
+variant('scoreboard', '计分板', CAT.score, [
+  {
+    k: 'branch', n: '对象', t: 'choice', d: 'objectives',
+    c: ['objectives', 'players'],
+    l: ['目标', '玩家'],
+  },
+  {
+    k: 'action', n: '操作', t: 'choice', d: 'add',
+    c: [
+      'add', 'remove', 'list', 'setdisplay',
+      'set', 'reset', 'test', 'operation', 'random',
+    ],
+    l: [
+      '新建', '删除', '列表', '显示位置',
+      '设定', '重置', '检测', '运算', '随机',
+    ],
+  },
+  { k: 'objective', n: '目标', d: 'obj' },
+  // ⚠️ 基岩版只支持 dummy。维基原文：
   //    "In Bedrock Edition, 'dummy' is the only criterion currently supported"。
-  //    曾经把 Java 的 trigger / deathCount / playerKillCount / totalKillCount / health
+  //    曾经把 Java 的 trigger / deathCount / playerKillCount / totalKillCount
   //    也列进候选，玩家选了会在基岩版报错。
-  { k: 'criteria', n: '准则', t: 'choice', d: 'dummy', c: ['dummy'] },
-  { k: 'display', n: '显示名', r: false, h: '支持 JSON 组件' },
-], 'scoreboard objectives add {objective} {criteria} {{display}}');
-
-tpl('scoreboard objectives remove', '删除一个计分板目标', CAT.score, [
-  { k: 'objective', n: '目标名' },
-], 'scoreboard objectives remove {objective}');
-
-tpl('scoreboard objectives list', '列出所有计分板目标', CAT.score, [], 'scoreboard objectives list');
-
-variant('scoreboard objectives setdisplay', '把计分板显示在侧边栏或玩家列表', CAT.score, [
-  { k: 'slot', n: '显示位置', t: 'choice', d: 'sidebar', c: ['sidebar', 'list', 'belowname'] },
-  { k: 'objective', n: '目标名' },
-  { k: 'order', n: '排序', t: 'choice', r: false, d: 'ascending', c: ['ascending', 'descending'] },
+  { k: 'criteria', n: '准则', t: 'choice', r: false, d: 'dummy', c: ['dummy'] },
+  { k: 'player', n: '对象', r: false, d: '@s' },
+  { k: 'score', n: '分数', t: 'number', r: false, d: '0' },
+  { k: 'min', n: '最小值', t: 'number', r: false, d: '1' },
+  // 不设 t:'number'：test 允许填 `*` 表示不设上限，数字类型会拦掉它。
+  { k: 'max', n: '最大值', r: false, d: '1', h: '填 * 表示不设上限' },
+  {
+    k: 'slot', n: '显示位置', t: 'choice', r: false, d: 'sidebar',
+    c: ['sidebar', 'list', 'belowname'],
+    l: ['侧边栏', '玩家列表', '头顶名字'],
+  },
+  {
+    k: 'order', n: '排序', t: 'choice', r: false, d: 'ascending',
+    c: ['ascending', 'descending'],
+    l: ['升序', '降序'],
+  },
+  {
+    k: 'operator', n: '运算符', t: 'choice', r: false, d: '=',
+    c: ['=', '+=', '-=', '*=', '/=', '%=', '><', '<', '>'],
+  },
+  { k: 'source', n: '来源对象', r: false, d: '@s' },
+  { k: 'sourceObjective', n: '来源目标', r: false },
 ], [
-  // 维基 BE：`setdisplay <list|sidebar> [objective] [ascending|descending]`、
-  //          `setdisplay belowname [objective]`
-  // 也就是 **list 和 sidebar 都接受排序参数**，只有 belowname 不接受。
-  // 老写法只在 sidebar 时输出 order，把 list 的排序能力漏掉了。
-  { require: { slot: 'belowname' }, text: 'scoreboard objectives setdisplay belowname {objective}' },
-  { require: ['objective'], text: 'scoreboard objectives setdisplay {slot} {objective} {order|ascending}' },
-  { text: 'scoreboard objectives setdisplay {slot}' },
+  // ── objectives ──────────────────────────────────────────────────────
+  { require: { branch: 'objectives', action: 'list' }, text: 'scoreboard objectives list' },
+  { require: { branch: 'objectives', action: 'remove' }, text: 'scoreboard objectives remove {objective}' },
+  { require: { branch: 'objectives', action: 'setdisplay', slot: 'belowname' },
+    text: 'scoreboard objectives setdisplay belowname {objective}' },
+  { require: { branch: 'objectives', action: 'setdisplay' },
+    text: 'scoreboard objectives setdisplay {slot} {objective} {order|ascending}' },
+  { require: { branch: 'objectives' }, text: 'scoreboard objectives add {objective} {criteria|dummy}' },
+  // ── players ─────────────────────────────────────────────────────────
+  // 维基 BE：test 的 max 可以写 * 表示不设上限。
+  { require: { branch: 'players', action: 'test' }, text: 'scoreboard players test {player} {objective} {min} {max}' },
+  { require: { branch: 'players', action: 'operation' },
+    text: 'scoreboard players operation {player} {objective} {operator} {source} {sourceObjective}' },
+  { require: { branch: 'players', action: 'random' },
+    text: 'scoreboard players random {player} {objective} {min} {max}' },
+  { require: { branch: 'players', action: 'reset' }, text: 'scoreboard players reset {player} {{objective}}' },
+  { require: { branch: 'players', action: 'list' }, text: 'scoreboard players list {{player}}' },
+  { require: { branch: 'players' }, text: 'scoreboard players {action} {player} {objective} {score}' },
+  { text: 'scoreboard objectives list' },
 ]);
-
-tpl('scoreboard players set', '设置某个玩家（或假玩家）的分数', CAT.score, [
-  { k: 'player', n: '玩家 / 假玩家名', d: '@s' },
-  { k: 'objective', n: '目标名' },
-  { k: 'score', n: '分数', t: 'number', d: '0' },
-], 'scoreboard players set {player} {objective} {score}');
-
-tpl('scoreboard players add', '给分数加上一个值（可为负数）', CAT.score, [
-  { k: 'player', n: '玩家 / 假玩家名', d: '@s' },
-  { k: 'objective', n: '目标名' },
-  { k: 'score', n: '增加量', t: 'number', d: '1' },
-], 'scoreboard players add {player} {objective} {score}');
-
-tpl('scoreboard players remove', '从分数里减去一个值', CAT.score, [
-  { k: 'player', n: '玩家 / 假玩家名', d: '@s' },
-  { k: 'objective', n: '目标名' },
-  { k: 'score', n: '减少量', t: 'number', d: '1' },
-], 'scoreboard players remove {player} {objective} {score}');
-
-tpl('scoreboard players reset', '重置分数（清空某个目标上的记录）', CAT.score, [
-  { k: 'player', n: '玩家 / 假玩家名', d: '@s' },
-  { k: 'objective', n: '目标名', r: false, h: '留空 = 清空该玩家所有目标上的分' },
-], 'scoreboard players reset {player} {{objective}}');
-
-tpl('scoreboard players test', '判断分数是否落在指定区间，成立时输出结果（配合命令方块做条件）', CAT.score, [
-  { k: 'player', n: '对象 / 实体', d: '@p' },
-  { k: 'objective', n: '记分项' },
-  { k: 'min', n: '最小值', t: 'number', d: '1' },
-  { k: 'max', n: '最大值', r: false, h: '填 * 表示不设上限' },
-], 'scoreboard players test {player} {objective} {min} {max|*}');
-
-tpl('scoreboard players operation', '对两个分数做运算（赋值 / 加减乘除取余 / 取最大最小）', CAT.score, [
-  { k: 'target', n: '被修改的对象', d: '@s' },
-  { k: 'targetObjective', n: '被修改的记分项' },
-  { k: 'operator', n: '运算符', t: 'choice', d: '=', c: ['=', '+=', '-=', '*=', '/=', '%=', '><', '<', '>'] },
-  { k: 'source', n: '来源对象', d: '@s' },
-  { k: 'sourceObjective', n: '来源记分项' },
-], 'scoreboard players operation {target} {targetObjective} {operator} {source} {sourceObjective}');
-
-tpl('scoreboard players random', '给分数随机赋一个区间内的值', CAT.score, [
-  { k: 'player', n: '玩家 / 假玩家名', d: '@s' },
-  { k: 'objective', n: '目标名' },
-  { k: 'min', n: '最小值', t: 'number', d: '1' },
-  { k: 'max', n: '最大值', t: 'number', d: '6' },
-], 'scoreboard players random {player} {objective} {min} {max}');
-
-tpl('scoreboard players list', '列出玩家记录的全部记分项', CAT.score, [
-  { k: 'player', n: '玩家名', r: false },
-], 'scoreboard players list {{player}}');
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 世界与方块
 // ═════════════════════════════════════════════════════════════════════════════
-variant('setblock', '在指定坐标放置方块', CAT.world, [
+variant('setblock', '放置方块', CAT.world, [
   { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
   { k: 'block', n: '方块 ID', s: 'blocks' },
   { k: 'states', n: '方块状态', r: false, h: '如 ["facing_direction"=1]', s: 'blockStates' },
@@ -427,7 +435,7 @@ variant('setblock', '在指定坐标放置方块', CAT.world, [
   { text: 'setblock {x} {y} {z}' },
 ]);
 
-variant('fill', '用方块填充一个区域', CAT.world, [
+variant('fill', '填充', CAT.world, [
   { k: 'x1', n: '起点 X', d: '~' }, { k: 'y1', n: '起点 Y', d: '~' }, { k: 'z1', n: '起点 Z', d: '~' },
   { k: 'x2', n: '终点 X', d: '~' }, { k: 'y2', n: '终点 Y', d: '~' }, { k: 'z2', n: '终点 Z', d: '~' },
   { k: 'block', n: '方块 ID', s: 'blocks' },
@@ -441,7 +449,7 @@ variant('fill', '用方块填充一个区域', CAT.world, [
   { text: 'fill {x1} {y1} {z1} {x2} {y2} {z2}' },
 ]);
 
-tpl('clone', '复制一块区域到另一处', CAT.world, [
+tpl('clone', '复制区域', CAT.world, [
   { k: 'x1', n: '起点 X', d: '~' }, { k: 'y1', n: '起点 Y', d: '~' }, { k: 'z1', n: '起点 Z', d: '~' },
   { k: 'x2', n: '终点 X', d: '~' }, { k: 'y2', n: '终点 Y', d: '~' }, { k: 'z2', n: '终点 Z', d: '~' },
   { k: 'dx', n: '目标 X', d: '~' }, { k: 'dy', n: '目标 Y', d: '~' }, { k: 'dz', n: '目标 Z', d: '~' },
@@ -449,39 +457,56 @@ tpl('clone', '复制一块区域到另一处', CAT.world, [
   { k: 'cloneMode', n: '复制方式', t: 'choice', r: false, d: 'normal', c: ['normal', 'force', 'move'] },
 ], 'clone {x1} {y1} {z1} {x2} {y2} {z2} {dx} {dy} {dz} {maskMode|replace} {cloneMode|normal}');
 
-tpl('time set', '设置世界时间', CAT.world, [
-  { k: 'value', n: '时间', t: 'choice', d: 'day', c: ['day', 'noon', 'sunset', 'night', 'midnight', 'sunrise'] },
-], 'time set {value}');
-
-tpl('time add', '把世界时间往前推一段', CAT.world, [
-  { k: 'amount', n: '推进量', t: 'number', d: '1000' },
-], 'time add {amount}');
-
-// 维基 BE：`time query <daytime|gametime|day>` —— 原来只有 set / add，
-// 漏了查询能力（写计分板定时器时很常用）。
-tpl('time query', '查询当前时间是白天还是夜晚、或已过多少刻', CAT.world, [
-  { k: 'value', n: '查询内容', t: 'choice', d: 'daytime', c: ['daytime', 'gametime', 'day'] },
-], 'time query {value}');
-
-// ⚠️ duration 的单位是 **game tick**，不是秒。
-//    维基：BE 1.18.30 起 `duration: int` 单位为 game ticks（20 tick = 1 秒）。
-//    老写法标签写"持续秒数"、默认 600，玩家会以为 600 秒，实际只有 30 秒。
-variant('weather', '切换天气', CAT.world, [
-  { k: 'type', n: '天气', t: 'choice', d: 'clear', c: ['clear', 'rain', 'thunder'] },
-  { k: 'duration', n: '持续（游戏刻）', t: 'number', r: false, h: '20 刻 = 1 秒；不填由游戏决定' },
+// ── 时间（set / add / query 三个子命令合成一条母指令）───────────────
+//
+// 规则：子命令不再单列成一级词条，而是做成 `action` 参数的分支，
+// 免得列表里出现 `time set` / `time add` / `time query` 三条同名母指令。
+variant('time', '时间', CAT.world, [
+  {
+    k: 'action', n: '操作', t: 'choice', d: 'set',
+    c: ['set', 'add', 'query'],
+    l: ['设定', '推进', '查询'],
+  },
+  {
+    k: 'value', n: '时刻', t: 'choice', r: false, d: 'day',
+    c: ['day', 'noon', 'sunset', 'night', 'midnight', 'sunrise'],
+    l: ['白天', '正午', '日落', '夜晚', '午夜', '日出'],
+  },
+  // ⚠️ 单位是 game tick：20 刻 = 1 秒，不是秒数。
+  { k: 'amount', n: '刻数', t: 'number', r: false, d: '1000', h: '20 刻 = 1 秒' },
+  {
+    k: 'query', n: '查询项', t: 'choice', r: false, d: 'daytime',
+    c: ['daytime', 'gametime', 'day'],
+    l: ['当天时刻', '游戏刻', '天数'],
+  },
 ], [
-  { require: ['duration'], text: 'weather {type} {duration}' },
-  { text: 'weather {type}' },
+  { require: { action: 'add' }, text: 'time add {amount}' },
+  { require: { action: 'query' }, text: 'time query {query}' },
+  { require: ['value'], text: 'time set {value}' },
+  { text: 'time set day' },
 ]);
 
-// 维基 BE：`weather query` —— 查询当前天气（原来只有切换，漏了查询）。
-tpl('weather query', '查询当前天气', CAT.world, [], 'weather query');
+// ── 天气（切换与查询合成一条）─────────────────────────────────────────
+//
+// ⚠️ duration 的单位同样是 game tick（BE 1.18.30 起），不是秒。
+variant('weather', '天气', CAT.world, [
+  {
+    k: 'action', n: '天气', t: 'choice', d: 'clear',
+    c: ['clear', 'rain', 'thunder', 'query'],
+    l: ['晴', '雨', '雷暴', '查询'],
+  },
+  { k: 'duration', n: '刻数', t: 'number', r: false, h: '20 刻 = 1 秒；不填由游戏决定' },
+], [
+  { require: { action: 'query' }, text: 'weather query' },
+  { require: ['duration'], text: 'weather {action} {duration}' },
+  { text: 'weather {action}' },
+]);
 
-tpl('difficulty', '设置游戏难度', CAT.world, [
+tpl('difficulty', '游戏难度', CAT.world, [
   { k: 'value', n: '难度', t: 'choice', d: 'normal', c: ['peaceful', 'easy', 'normal', 'hard'] },
 ], 'difficulty {value}');
 
-variant('locate', '查找最近的生物群系或结构并给出坐标', CAT.world, [
+variant('locate', '定位', CAT.world, [
   { k: 'feature', n: '类型', t: 'choice', d: 'biome', c: ['biome', 'structure'] },
   { k: 'name', n: '名称', h: '如 village、stronghold、cherry_grove' },
 ], [
@@ -493,19 +518,19 @@ variant('locate', '查找最近的生物群系或结构并给出坐标', CAT.wor
 //    要么三个都给，要么整个省略（省略 = 用命令执行位置）。
 //    老写法把 y 单独设为可选且无默认值，会生成只有两个坐标的 `setworldspawn ~ ~`，
 //    基岩版解析不了。
-variant('setworldspawn', '设置世界出生点', CAT.world, [
+variant('setworldspawn', '世界出生点', CAT.world, [
   { k: 'x', n: 'X', r: false, d: '~' }, { k: 'y', n: 'Y', r: false, d: '~' }, { k: 'z', n: 'Z', r: false, d: '~' },
 ], [
   { require: ['x', 'y', 'z'], text: 'setworldspawn {x} {y} {z}' },
   { text: 'setworldspawn' },
 ]);
 
-tpl('gamerule', '修改游戏规则', CAT.world, [
+tpl('gamerule', '游戏规则', CAT.world, [
   { k: 'rule', n: '规则名', t: 'choice', choices: 'gamerules', h: '可先打字母筛选' },
   { k: 'value', n: '值', t: 'choice', r: false, d: 'true', c: ['true', 'false'] },
 ], 'gamerule {rule} {{value}}');
 
-variant('tickingarea', '创建常加载区域（让远处区块保持运行）', CAT.world, [
+variant('tickingarea', '常加载区域', CAT.world, [
   { k: 'mode', n: '操作', t: 'choice', d: 'add', c: ['add', 'remove', 'remove_all', 'list', 'preload'] },
   { k: 'from', n: '起始坐标', r: false, h: '如 ~ ~ ~ 或 0 0 0' },
   { k: 'to', n: '结束坐标', r: false },
@@ -523,7 +548,7 @@ variant('tickingarea', '创建常加载区域（让远处区块保持运行）',
 // ═════════════════════════════════════════════════════════════════════════════
 // 实体与效果
 // ═════════════════════════════════════════════════════════════════════════════
-variant('effect', '给予或清除状态效果', CAT.entity, [
+variant('effect', '状态效果', CAT.entity, [
   { k: 'target', n: '目标', t: 'selector', d: '@s' },
   // ⚠️ 这里用**两个键**：`mode` 决定是给效果还是清除，`effect` 才是效果 ID。
   //    早先把它们合成一个键（填 clear 就表示清除），结果生成 `effect @s clear clear`
@@ -546,7 +571,7 @@ variant('effect', '给予或清除状态效果', CAT.entity, [
   { text: '' },
 ]);
 
-variant('summon', '生成一个实体', CAT.entity, [
+variant('summon', '生成实体', CAT.entity, [
   // 用 Suggest.entities 而不是 cmdlib 的 summonable_entity：后者只有纯官方译名，
   // 而本项目的显示名约定是「官方译名（俗名）」（见 CommandCompletionTest
   // 「俗名也写在显示名里」），且 204 项会把 zombie 这类 z 开头的挤出补全面板。
@@ -568,17 +593,17 @@ variant('summon', '生成一个实体', CAT.entity, [
   { text: '' },
 ]);
 
-tpl('kill', '清除实体（对自己用等于自杀）', CAT.entity, [
+tpl('kill', '清除实体', CAT.entity, [
   { k: 'target', n: '目标', t: 'selector', d: '@s' },
 ], 'kill {target}');
 
-tpl('damage', '对实体造成指定类型与数值的伤害', CAT.entity, [
+tpl('damage', '造成伤害', CAT.entity, [
   { k: 'target', n: '目标', t: 'selector', d: '@s' },
   { k: 'amount', n: '伤害值', t: 'number', d: '1' },
   { k: 'cause', n: '伤害类型', r: false, d: 'none', s: 'damageCauses', h: '如 none / fall / fire / drowning / magic' },
 ], 'damage {target} {amount} {{cause}}');
 
-variant('tag', '给实体加标签 / 移除标签（做条件判断的基础）', CAT.entity, [
+variant('tag', '实体标签', CAT.entity, [
   { k: 'target', n: '目标', t: 'selector', d: '@s' },
   { k: 'action', n: '操作', t: 'choice', d: 'add', c: ['add', 'remove', 'list'] },
   { k: 'name', n: '标签名', r: false, h: 'list 时不用填' },
@@ -588,7 +613,7 @@ variant('tag', '给实体加标签 / 移除标签（做条件判断的基础）'
   { text: 'tag {target} {action}' },
 ]);
 
-tpl('testfor', '检测是否存在符合条件的实体（命令方块条件用）', CAT.entity, [
+tpl('testfor', '检测实体', CAT.entity, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
 ], 'testfor {target}');
 
@@ -600,7 +625,7 @@ tpl('testfor', '检测是否存在符合条件的实体（命令方块条件用�
 //      ride <rides: target> evict_riders
 //      ride <rides: target> summon_rider <entityType> [spawnEvent] [nameTag]
 //      ride <riders: target> summon_ride <entityType> [rideRules] [spawnEvent] [nameTag]
-variant('ride', '让实体骑乘 / 下来 / 召唤骑手与坐骑', CAT.entity, [
+variant('ride', '骑乘', CAT.entity, [
   { k: 'riders', n: '骑乘者 / 被骑者', t: 'selector', d: '@s', h: 'start_riding / stop_riding / summon_ride 填骑乘者；evict_riders / summon_rider 填被骑的实体' },
   { k: 'mode', n: '操作', t: 'choice', d: 'start_riding', c: ['start_riding', 'stop_riding', 'evict_riders', 'summon_rider', 'summon_ride'] },
   { k: 'ride', n: '坐骑', t: 'selector', r: false, d: '@e[type=armor_stand]', h: 'start_riding 时填' },
@@ -621,57 +646,22 @@ variant('ride', '让实体骑乘 / 下来 / 召唤骑手与坐骑', CAT.entity, 
 
 // 注意：可选段之间**不要**再手写空格 —— {{...}} 已经会自己补一个。
 // 写成 `{z} {{yRot}} {{xRot}}`，不要写成 `{z} {{yRot}}  {{xRot}}`。
-tpl('tp', '传送实体', CAT.entity, [
+tpl('tp', '传送', CAT.entity, [
   { k: 'target', n: '被传送者', t: 'selector', d: '@s' },
   { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
   { k: 'yRot', n: '水平朝向', r: false, h: '如 90 或 ~' },
   { k: 'xRot', n: '垂直朝向', r: false },
 ], 'tp {target} {x} {y} {z}{{yRot}}{{xRot}}');
 
-// ⚠️ teleport 的 BE 语法有**两种互斥的目的地**：坐标 或 目标实体。
-//    老写法把 `destination`(目标实体) 与 `y`/`z`(坐标分量) 并列成可选参数，
-//    会生成 `teleport @s @p 0 0` —— 坐标里混了个选择器，两版都解析不了。
-//
-//    维基 BE 形式：
-//      teleport <destination: target>
-//      teleport <victim: target> <destination: target> [checkForBlocks]
-//      teleport <destination: x y z> [yRot] [xRot] [checkForBlocks]
-//      teleport <victim: target> <destination: x y z> [yRot] [xRot] [checkForBlocks]
-//    这里把"传自己 / 传别人"分成两条，坐标作为一个整体段出现，不再拆散。
-variant('teleport', '传送实体（tp 的完整写法，两者等价）', CAT.entity, [
-  // 被传送者。留空 = 传自己（BE 的 `teleport <目的地>` 形式）。
-  { k: 'victim', n: '被传送者', t: 'selector', r: false, h: '留空 = 传送自己' },
-  // 目的地二选一：实体 或 坐标。用 require 把两条路径分开，不并列成可选参数。
-  { k: 'destination', n: '目的地实体', t: 'selector', r: false, h: '传送到某实体身上；与坐标二选一' },
-  { k: 'x', n: 'X', r: false, d: '~' }, { k: 'y', n: 'Y', r: false, d: '~' }, { k: 'z', n: 'Z', r: false, d: '~' },
-  { k: 'yRot', n: '水平朝向', r: false, h: '如 90 或 ~' },
-  { k: 'xRot', n: '垂直朝向', r: false },
-  { k: 'checkForBlocks', n: '检查阻挡', t: 'bool', r: false, h: 'true = 目标位置被挡住就不传送' },
-], [
-  // 传给别人 + 目的地是实体
-  { require: ['victim', 'destination'], text: 'teleport {victim} {destination} {{checkForBlocks}}' },
-  // 传给别人 + 目的地是坐标（带朝向）
-  { require: ['victim', 'yRot'], text: 'teleport {victim} {x|~} {y|~} {z|~} {yRot} {xRot|0} {{checkForBlocks}}' },
-  // 传给别人 + 目的地是坐标
-  { require: ['victim'], text: 'teleport {victim} {x|~} {y|~} {z|~} {{checkForBlocks}}' },
-  // 传自己 + 目的地是实体
-  { require: ['destination'], text: 'teleport {destination}' },
-  // 传自己 + 目的地是坐标（带朝向）
-  { require: ['yRot'], text: 'teleport {x|~} {y|~} {z|~} {yRot} {xRot|0} {{checkForBlocks}}' },
-  // 传自己 + 目的地是坐标
-  { require: ['x'], text: 'teleport {x} {y|~} {z|~} {{checkForBlocks}}' },
-  { text: 'teleport' },
-]);
-
 // ═════════════════════════════════════════════════════════════════════════════
 // 特效与音效
 // ═════════════════════════════════════════════════════════════════════════════
-tpl('particle', '在指定位置播放粒子效果', CAT.fx, [
+tpl('particle', '粒子效果', CAT.fx, [
   { k: 'effect', n: '粒子名称', s: 'particles' },
   { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
 ], 'particle {effect} {x} {y} {z}');
 
-variant('playsound', '给玩家播放音效', CAT.fx, [
+variant('playsound', '播放音效', CAT.fx, [
   // 音效 ID 与粒子都接词表：1671 个音效全部带中文（来自官方字幕译文），
   // 玩家搜「升级」「爆炸」就能找到，不用去背 random.levelup 这种名字。
   { k: 'sound', n: '音效 ID', s: 'sounds', h: '如 random.levelup、mob.zombie.say' },
@@ -707,7 +697,7 @@ variant('playsound', '给玩家播放音效', CAT.fx, [
 //      camera <players> fov_set <fov_value> [easeTime] [easeType]   /  fov_clear [...]
 //      camera <players> set <preset> ...
 //      camera <players> play_spline <name>   /  remove_target
-variant('camera', '控制玩家镜头（运镜 / 淡入淡出 / 视角绑定，基岩版特有，做剧情演出用）', CAT.fx, [
+variant('camera', '镜头控制', CAT.fx, [
   { k: 'player', n: '玩家', t: 'selector', d: '@a' },
   { k: 'mode', n: '子命令', t: 'choice', d: 'clear', c: ['clear', 'attach_to_entity', 'detach_from_entity', 'fade', 'fov_set', 'fov_clear', 'set', 'play_spline', 'remove_target'] },
   { k: 'fadeMode', n: 'fade 方式', t: 'choice', r: false, d: 'time', c: ['time', 'color'], h: 'fade 专用' },
@@ -743,7 +733,7 @@ variant('camera', '控制玩家镜头（运镜 / 淡入淡出 / 视角绑定，�
 //    老写法只建模了一个 id，`fog @a remove` 缺少 userProvidedId，是语法错误。
 //    另外 BE 的"操作"字面量是 `delete`（一个词涵盖 pop / remove 两种说法）；
 //    `push` 是把雾压入栈、`delete` 是按 userProvidedId 弹出。
-variant('fog', '给玩家套用 / 移除迷雾（做气氛）', CAT.fx, [
+variant('fog', '迷雾', CAT.fx, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'mode', n: '操作', t: 'choice', d: 'push', c: ['push', 'delete'], h: 'push = 套用迷雾；delete = 按标识移除' },
   { k: 'fogId', n: '迷雾 ID', r: false, s: 'fogs', h: 'push 时必填' },
@@ -754,54 +744,65 @@ variant('fog', '给玩家套用 / 移除迷雾（做气氛）', CAT.fx, [
   { text: '' },
 ]);
 
-tpl('camerashake add', '给玩家加镜头抖动（爆炸 / 地震气氛）', CAT.fx, [
+// ── 镜头抖动（add / stop 合成一条）─────────────────────────────────
+//
+// 命令名按网易基岩版用 `screenshake`（国际版早期叫 camerashake）。
+variant('screenshake', '镜头抖动', CAT.fx, [
+  {
+    k: 'action', n: '操作', t: 'choice', d: 'add',
+    c: ['add', 'stop'],
+    l: ['开始', '停止'],
+  },
   { k: 'player', n: '玩家', t: 'selector', d: '@a' },
   { k: 'intensity', n: '强度', t: 'number', r: false, d: '0.1' },
-  { k: 'seconds', n: '持续秒数', t: 'number', r: false, d: '1' },
-  { k: 'shakeType', n: '抖动类型', t: 'choice', r: false, d: 'positional', c: ['positional', 'rotational'] },
-], 'camerashake add {player} {intensity} {seconds} {shakeType}');
+  { k: 'seconds', n: '秒数', t: 'number', r: false, d: '1' },
+  {
+    k: 'shakeType', n: '类型', t: 'choice', r: false, d: 'positional',
+    c: ['positional', 'rotational'],
+    l: ['位置', '视角'],
+  },
+], [
+  { require: { action: 'stop' }, text: 'screenshake stop {player}' },
+  { text: 'screenshake add {player} {intensity} {seconds} {shakeType|positional}' },
+]);
 
-tpl('camerashake stop', '停止镜头抖动', CAT.fx, [
-  { k: 'player', n: '玩家', t: 'selector', d: '@a' },
-], 'camerashake stop {player}');
-
-tpl('stopsound', '停止正在播放的音效', CAT.fx, [
+tpl('stopsound', '停止音效', CAT.fx, [
   { k: 'player', n: '玩家', t: 'selector', d: '@a' },
   { k: 'sound', n: '声音 ID', s: 'sounds', r: false, h: '留空 = 停掉该玩家身上所有声音' },
 ], 'stopsound {player}{{sound}}');
 
-tpl('music play', '播放背景音乐', CAT.fx, [
-  { k: 'track', n: '曲目', s: 'musics', h: '如 music.game、music.overworld' },
+// ── 音乐（play / stop / volume / queue 合成一条）──────────────────────
+variant('music', '音乐', CAT.fx, [
+  {
+    k: 'action', n: '操作', t: 'choice', d: 'play',
+    c: ['play', 'stop', 'volume', 'queue'],
+    l: ['播放', '停止', '音量', '排队'],
+  },
+  { k: 'track', n: '曲目', s: 'musics', r: false, d: 'music.game', h: '如 music.game、music.overworld' },
   { k: 'volume', n: '音量', t: 'number', r: false, d: '1' },
-  { k: 'fadeSeconds', n: '淡入秒数', t: 'number', r: false, d: '1' },
-  { k: 'repeatMode', n: '循环方式', t: 'choice', r: false, d: 'play_once', c: ['play_once', 'loop'] },
-], 'music play {track} {volume} {fadeSeconds} {repeatMode}');
-
-tpl('music stop', '停止背景音乐', CAT.fx, [
-  { k: 'fadeSeconds', n: '淡出秒数', t: 'number', r: false, d: '1' },
-], 'music stop {{fadeSeconds}}');
-
-tpl('music volume', '调整音乐音量', CAT.fx, [
-  { k: 'volume', n: '音量', t: 'number', d: '1' },
-], 'music volume {volume}');
-
-// 维基 BE：`music queue <trackName> [volume] [fadeSeconds] [repeatMode]`
-tpl('music queue', '把一首曲目排进播放队列', CAT.fx, [
-  { k: 'track', n: '曲目', d: 'music.game', s: 'musics', h: '如 music.game、music.overworld' },
-  { k: 'volume', n: '音量', t: 'number', r: false, d: '1' },
-  { k: 'fadeSeconds', n: '淡入秒数', t: 'number', r: false, d: '1' },
-  { k: 'repeatMode', n: '循环方式', t: 'choice', r: false, d: 'play_once', c: ['play_once', 'loop'] },
-], 'music queue {track} {{volume}} {{fadeSeconds}} {{repeatMode}}');
+  { k: 'fadeSeconds', n: '淡入淡出秒数', t: 'number', r: false, d: '1' },
+  {
+    k: 'repeatMode', n: '循环', t: 'choice', r: false, d: 'play_once',
+    c: ['play_once', 'loop'],
+    l: ['单次', '循环'],
+  },
+], [
+  { require: { action: 'stop' }, text: 'music stop {{fadeSeconds}}' },
+  { require: { action: 'volume' }, text: 'music volume {volume}' },
+  { require: { action: 'queue' }, text: 'music queue {track} {{volume}} {{fadeSeconds}} {{repeatMode}}' },
+  { require: { action: 'play' }, text: 'music play {track} {{volume}} {{fadeSeconds}} {{repeatMode}}' },
+  { text: 'music stop' },
+]);
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 玩家与游戏规则
 // ═════════════════════════════════════════════════════════════════════════════
-tpl('gamemode', '切换游戏模式', CAT.player, [
+tpl('gamemode', '游戏模式', CAT.player, [
   { k: 'mode', n: '模式', d: 'creative', h: 'survival / creative / adventure / spectator', s: 'gameModes' },
   { k: 'target', n: '目标', t: 'selector', r: false, d: '@s' },
 ], 'gamemode {mode} {{target}}');
 
-tpl('xp', '给玩家增加或扣除经验', CAT.player, [
+tpl('xp', '经验值', CAT.player, [
   { k: 'amount', n: '数量', t: 'number', d: '10' },
   { k: 'target', n: '目标', t: 'selector', r: false, d: '@s' },
 ], 'xp {amount} {{target}}');
@@ -818,7 +819,7 @@ tpl('xp', '给玩家增加或扣除经验', CAT.player, [
 // 子命令按固定顺序拼：align → anchored → as → at → facing → in → positioned → rotated → run。
 // 这里把最常用的几种组合做成独立档，好处是**目标/方块/坐标都能补全** ——
 // 早先是一个自由文本的 condition，看着像语法残废，也补不出任何东西。
-variant('execute', '以指定身份 / 条件执行命令（新版子命令语法）', CAT.player, [
+variant('execute', '条件执行', CAT.player, [
   {
     k: 'mode', n: '执行方式', t: 'choice', d: 'as',
     c: ['as', 'as_at', 'at', 'positioned', 'if_block', 'if_entity', 'unless_entity', 'align', 'custom'],
@@ -850,14 +851,14 @@ variant('execute', '以指定身份 / 条件执行命令（新版子命令语法
   { text: 'execute run {command}' },
 ]);
 
-tpl('spreadplayers', '把实体随机散布在一片区域里（做小游戏开局很好用）', CAT.player, [
+tpl('spreadplayers', '随机散布', CAT.player, [
   { k: 'x', n: '中心 X', d: '~' }, { k: 'z', n: '中心 Z', d: '~' },
   { k: 'spreadDistance', n: '最小间距', t: 'number', d: '10' },
   { k: 'maxRange', n: '散布范围', t: 'number', d: '50' },
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
 ], 'spreadplayers {x} {z} {spreadDistance} {maxRange} {target}');
 
-variant('inputpermission', '开关或查询玩家的移动 / 视角输入（做剧情锁操作）', CAT.player, [
+variant('inputpermission', '输入权限', CAT.player, [
   { k: 'target', n: '目标', t: 'selector', d: '@a' },
   { k: 'permission', n: '权限项', t: 'choice', d: 'movement', c: ['movement', 'camera'] },
   { k: 'action', n: '操作', t: 'choice', d: 'set', c: ['set', 'query'], h: 'query = 只查询当前状态' },
@@ -878,122 +879,133 @@ variant('inputpermission', '开关或查询玩家的移动 / 视角输入（做�
 //      structure save <name> <from> <to> [includeEntities: Boolean] [saveMode] [includeBlocks: Boolean]
 //    老写法把 saveMode 放在 includeEntities **前面**（顺序错），
 //    且 saveMode 默认写 disk（维基：未指定时默认 memory）。
-variant('structure save', '把一块区域保存成结构（做地标 / 建筑复制）', CAT.world, [
+// ── 结构（save / load / delete 合成一条）──────────────────────────────
+//
+// ⚠️ save 的参数顺序：name、from、to、includeEntities、saveMode、includeBlocks。
+//    老写法把 saveMode 放在 includeEntities **前面**（顺序错），
+//    且 saveMode 默认写 disk（维基：未指定时默认 memory）。
+variant('structure', '结构', CAT.world, [
+  {
+    k: 'action', n: '操作', t: 'choice', d: 'save',
+    c: ['save', 'load', 'delete'],
+    l: ['保存', '加载', '删除'],
+  },
   { k: 'name', n: '结构名' },
-  { k: 'from', n: '起始坐标', d: '~ ~ ~' },
-  { k: 'to', n: '结束坐标', d: '~ ~ ~' },
+  { k: 'from', n: '起始坐标', r: false, d: '~ ~ ~' },
+  { k: 'to', n: '结束坐标', r: false, d: '~ ~ ~' },
+  { k: 'x', n: 'X', r: false, d: '~' },
+  { k: 'y', n: 'Y', r: false, d: '~' },
+  { k: 'z', n: 'Z', r: false, d: '~' },
+  {
+    k: 'rotation', n: '旋转', t: 'choice', r: false, d: '0_degrees',
+    c: ['0_degrees', '90_degrees', '180_degrees', '270_degrees'],
+    l: ['0°', '90°', '180°', '270°'],
+  },
+  {
+    k: 'mirror', n: '镜像', t: 'choice', r: false, d: 'none',
+    c: ['none', 'x', 'z', 'xz'],
+    l: ['无', 'X 轴', 'Z 轴', 'XZ 轴'],
+  },
+  {
+    k: 'animationMode', n: '生成动画', t: 'choice', r: false, d: 'block_by_block',
+    c: ['block_by_block', 'layer_by_layer'],
+    l: ['逐方块', '逐层'],
+  },
+  { k: 'animationSeconds', n: '动画秒数', t: 'number', r: false, d: '0' },
   { k: 'includeEntities', n: '包含实体', t: 'bool', r: false, d: 'false' },
-  { k: 'saveMode', n: '保存方式', t: 'choice', r: false, h: '留空 = memory（内存，重启就没了）；disk = 存到磁盘' },
+  {
+    k: 'saveMode', n: '保存到', t: 'choice', r: false, d: 'memory',
+    c: ['memory', 'disk'],
+    l: ['内存', '磁盘'],
+  },
   { k: 'includeBlocks', n: '包含方块', t: 'bool', r: false, d: 'true' },
 ], [
-  { require: ['includeBlocks'], text: 'structure save {name} {from} {to} {{includeEntities}} {{saveMode}} {includeBlocks}' },
-  { require: ['includeEntities'], text: 'structure save {name} {from} {to} {includeEntities} {{saveMode}}' },
-  { require: ['saveMode'], text: 'structure save {name} {from} {to} {{includeEntities}} {saveMode}' },
+  { require: { action: 'delete' }, text: 'structure delete {name}' },
+  {
+    require: { action: 'load' },
+    text: 'structure load {name} {x} {y} {z} {{rotation}} {{mirror}} {{animationMode}} {{animationSeconds}} {{includeEntities}} {{includeBlocks}}',
+  },
+  {
+    require: { action: 'save' },
+    text: 'structure save {name} {from} {to} {{includeEntities}} {{saveMode}} {{includeBlocks}}',
+  },
   { text: 'structure save {name} {from} {to}' },
 ]);
 
-tpl('structure load', '把保存过的结构加载到指定位置', CAT.world, [
-  { k: 'name', n: '结构名' },
-  { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
-  { k: 'rotation', n: '旋转', t: 'choice', r: false, d: '0_degrees', c: ['0_degrees', '90_degrees', '180_degrees', '270_degrees'] },
-  { k: 'mirror', n: '镜像', t: 'choice', r: false, d: 'none', c: ['none', 'x', 'z', 'xz'] },
-  { k: 'animationMode', n: '生成动画', t: 'choice', r: false, d: 'block_by_block', c: ['block_by_block', 'layer_by_layer'] },
-  { k: 'animationSeconds', n: '动画秒数', t: 'number', r: false, d: '0' },
-  { k: 'includeEntities', n: '包含实体', t: 'bool', r: false, d: 'false' },
-  { k: 'includeBlocks', n: '包含方块', t: 'bool', r: false, d: 'true' },
-], 'structure load {name} {x} {y} {z} {{rotation}} {{mirror}} {{animationMode}} {{animationSeconds}} {{includeEntities}} {{includeBlocks}}');
-
-tpl('structure delete', '删除已保存的结构', CAT.world, [
-  { k: 'name', n: '结构名' },
-], 'structure delete {name}');
-
-tpl('dialogue open', '打开对话（NPC 剧情用）', CAT.player, [
+// ── 对话（open / change 合成一条）────────────────────────────────────
+variant('dialogue', '对话', CAT.player, [
+  {
+    k: 'action', n: '操作', t: 'choice', d: 'open',
+    c: ['open', 'change'],
+    l: ['打开', '切换'],
+  },
   { k: 'npc', n: 'NPC', t: 'selector', d: '@e[type=npc]' },
-  { k: 'player', n: '玩家', t: 'selector', d: '@s' },
-  { k: 'sceneTag', n: '场景标签', r: false, h: '留空则用 NPC 自己的对话' },
-], 'dialogue open {npc} {player} {{sceneTag}}');
-
-tpl('dialogue change', '切换某个 NPC 的对话场景', CAT.player, [
-  { k: 'npc', n: 'NPC', t: 'selector', d: '@e[type=npc]' },
-  { k: 'sceneTag', n: '场景标签' },
   { k: 'player', n: '玩家', t: 'selector', r: false, d: '@s' },
-], 'dialogue change {npc} {sceneTag} {{player}}');
+  { k: 'sceneTag', n: '场景标签', r: false, h: '留空 = 用 NPC 自带的对话' },
+], [
+  { require: { action: 'change' }, text: 'dialogue change {npc} {sceneTag} {{player}}' },
+  { text: 'dialogue open {npc} {player} {{sceneTag}}' },
+]);
 
-tpl('reload', '重新加载行为包与函数（改完数据包不用重启）', CAT.player, [], 'reload');
+tpl('reload', '重载', CAT.player, [], 'reload');
 
-tpl('function', '运行函数文件里的一组命令', CAT.player, [
+tpl('function', '执行函数', CAT.player, [
   { k: 'name', n: '函数路径', h: '如 mypack:start' },
 ], 'function {name}');
 
-tpl('schedule on_area_loaded add', '区域加载时延后执行函数', CAT.player, [
-  { k: 'circle', n: '区域', h: '如 circle 0 0 0 20' },
-  { k: 'name', n: '函数路径' },
-], 'schedule on_area_loaded add {circle} {name}');
-
-tpl('gametest run', '运行游戏内测试（开发者用）', CAT.player, [
-  { k: 'testName', n: '测试名' },
-], 'gametest run {testName}');
-
-// 维基 BE gametest 的子命令（原来只有 run 一条）：
-//   runthis / runthese / runset / runsetuntilfail / clearall / create / pos / stopall
-variant('gametest runthis', '运行距离最近的测试', CAT.player, [
-  { k: 'testName', n: '测试名', r: false },
-], [
-  { require: ['testName'], text: 'gametest runthis {testName}' },
-  { text: 'gametest runthis' },
-]);
-
-tpl('gametest runthese', '运行一定范围内的所有测试', CAT.player, [
-  { k: 'radius', n: '半径', t: 'number', r: false, d: '10' },
-], 'gametest runthese {{radius}}');
-
-tpl('gametest runset', '运行一整个测试类', CAT.player, [
-  { k: 'tag', n: '测试类标签', r: false, h: '留空 = 全部' },
-], 'gametest runset {{tag}}');
-
-tpl('gametest runsetuntilfail', '运行测试类，遇到第一个失败就停', CAT.player, [
-  { k: 'tag', n: '测试类标签', r: false },
-], 'gametest runsetuntilfail {{tag}}');
-
-tpl('gametest clearall', '清理测试区域', CAT.player, [
-  { k: 'radius', n: '半径', t: 'number', r: false, d: '10' },
-], 'gametest clearall {{radius}}');
-
-tpl('gametest create', '在指定位置创建测试结构', CAT.player, [
-  { k: 'name', n: '测试名' },
-  { k: 'x', n: 'X', r: false, d: '~' }, { k: 'y', n: 'Y', r: false, d: '~' }, { k: 'z', n: 'Z', r: false, d: '~' },
-], 'gametest create {name} {{x}} {{y}} {{z}}');
-
-tpl('gametest pos', '定位测试结构的位置', CAT.player, [], 'gametest pos');
-
-tpl('gametest stopall', '停止所有正在运行的测试', CAT.player, [], 'gametest stopall');
-
-// 维基 BE schedule 的其他重载（原来只有 on_area_loaded add）：
-//   delay add <function> <delay> [append|replace]  /  delay clear <function>
-//   on_area_loaded clear function <function>  /  on_area_loaded clear tickingarea <name> [chunkX chunkZ]
-tpl('schedule delay add', '延迟若干刻之后执行函数', CAT.player, [
+// ── 计划任务（delay / on_area_loaded 两个分支、各自 add / clear，合成一条）──
+//
+// 老的写法把 5 条同名母指令平铺在一级词条里
+// （`schedule delay add`、`schedule delay clear`、`schedule clear`、
+//   `schedule on_area_loaded add`、`schedule on_area_loaded clear`），
+// 列表里全是同名前缀，玩家要一条条试。
+//
+// ⚠️ 原来那条 `schedule clear <function>` **已删除**：
+//    基岩版没有这个重载（只有 delay / on_area_loaded 两族），
+//    它属于 Java 语法，留着会生成游戏不认的命令。
+variant('schedule', '计划任务', CAT.player, [
+  {
+    k: 'branch', n: '类别', t: 'choice', d: 'delay',
+    c: ['delay', 'on_area_loaded'],
+    l: ['延迟', '区域加载'],
+  },
+  {
+    k: 'action', n: '操作', t: 'choice', d: 'add',
+    c: ['add', 'clear'],
+    l: ['添加', '清除'],
+  },
   { k: 'name', n: '函数路径', d: 'mypack:start' },
-  { k: 'delay', n: '延迟（刻）', t: 'number', d: '20', h: '20 刻 = 1 秒' },
-  { k: 'mode', n: '重复时', t: 'choice', r: false, d: 'replace', c: ['replace', 'append'] },
-], 'schedule delay add {name} {delay} {{mode}}');
-
-tpl('schedule delay clear', '取消延迟执行的函数', CAT.player, [
-  { k: 'name', n: '函数路径', d: 'mypack:start' },
-], 'schedule delay clear {name}');
-
-tpl('schedule clear', '清除某个函数的全部计划任务', CAT.player, [
-  { k: 'name', n: '函数路径', d: 'mypack:start' },
-], 'schedule clear {name}');
-
-variant('schedule on_area_loaded clear', '取消区域加载时的计划任务', CAT.player, [
-  { k: 'kind', n: '按什么取消', t: 'choice', d: 'function', c: ['function', 'tickingarea'] },
-  { k: 'name', n: '函数路径 / 区域名', d: 'mypack:start' },
-  { k: 'chunkX', n: '区块 X', r: false, h: 'tickingarea 时可指定区块' },
+  // ⚠️ delay 的单位是 game tick：20 刻 = 1 秒。
+  { k: 'delay', n: '延迟刻数', t: 'number', r: false, d: '20', h: '20 刻 = 1 秒' },
+  {
+    k: 'mode', n: '重复时', t: 'choice', r: false, d: 'replace',
+    c: ['replace', 'append'],
+    l: ['替换', '追加'],
+  },
+  { k: 'circle', n: '区域', r: false, d: '0 0 0 20', h: '圆心三坐标 + 半径' },
+  {
+    k: 'kind', n: '清除对象', t: 'choice', r: false, d: 'function',
+    c: ['function', 'tickingarea'],
+    l: ['函数', '常加载区域'],
+  },
+  { k: 'chunkX', n: '区块 X', r: false },
   { k: 'chunkZ', n: '区块 Z', r: false },
 ], [
-  { require: { kind: 'tickingarea' }, text: 'schedule on_area_loaded clear tickingarea {name} {{chunkX}} {{chunkZ}}' },
-  { require: ['name'], text: 'schedule on_area_loaded clear function {name}' },
-  { text: '' },
+  { require: { branch: 'delay', action: 'clear' }, text: 'schedule delay clear {name}' },
+  { require: { branch: 'delay', action: 'add' }, text: 'schedule delay add {name} {delay} {{mode}}' },
+  {
+    require: { branch: 'on_area_loaded', action: 'clear', kind: 'tickingarea' },
+    text: 'schedule on_area_loaded clear tickingarea {name} {{chunkX}} {{chunkZ}}',
+  },
+  {
+    require: { branch: 'on_area_loaded', action: 'clear' },
+    text: 'schedule on_area_loaded clear function {name}',
+  },
+  {
+    require: { branch: 'on_area_loaded', action: 'add' },
+    text: 'schedule on_area_loaded add circle {circle} {name}',
+  },
+  { text: 'schedule delay add mypack:start 20' },
 ]);
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1011,7 +1023,7 @@ variant('schedule on_area_loaded clear', '取消区域加载时的计划任务',
 
 // ── 帮助 ──────────────────────────────────────────────────────────────────
 // 维基 BE：`help <command>` 看某条命令的用法；`help [page]` 列出全部命令。
-variant('help', '查看命令用法或列出全部命令', CAT.text, [
+variant('help', '命令帮助', CAT.text, [
   { k: 'command', n: '命令名', r: false, h: '填了就看这条命令的用法；不填则列出全部' },
   { k: 'page', n: '页码', t: 'number', r: false, d: '1' },
 ], [
@@ -1021,7 +1033,7 @@ variant('help', '查看命令用法或列出全部命令', CAT.text, [
 
 // ── 玩家能力 ──────────────────────────────────────────────────────────────
 // 维基 BE：`ability <player> <ability> [value]` / `ability <player> [ability]`
-tpl('ability', '授予或撤销玩家能力（飞行、隐身、世界建造者等）', CAT.player, [
+tpl('ability', '玩家能力', CAT.player, [
   { k: 'player', n: '玩家', t: 'selector', d: '@s' },
   { k: 'ability', n: '能力', r: false, h: '如 mayfly、mute、worldbuilder、invulnerable' },
   { k: 'value', n: '开关', t: 'bool', r: false, d: 'true' },
@@ -1030,7 +1042,7 @@ tpl('ability', '授予或撤销玩家能力（飞行、隐身、世界建造者�
 // ── 服务器白名单 ──────────────────────────────────────────────────────────
 // 维基 whitelist 页：BE 用 `allowlist`（whitelist 是它的别名），
 // 且 BE **没有** on / off（未实现），只有 add / remove / list / reload。
-variant('allowlist', '管理服务器白名单（allowlist 是基岩版的写法）', CAT.player, [
+variant('allowlist', '白名单', CAT.player, [
   { k: 'mode', n: '操作', t: 'choice', d: 'list', c: ['add', 'remove', 'list', 'reload'] },
   { k: 'name', n: '玩家名', r: false, h: 'add / remove 时填；不需要玩家在线' },
 ], [
@@ -1042,7 +1054,7 @@ variant('allowlist', '管理服务器白名单（allowlist 是基岩版的写法
 
 // ── 瞄准辅助 ──────────────────────────────────────────────────────────────
 // 维基 BE：`aimassist <players> clear` / `aimassist <players> set [参数…]`
-tpl('aimassist', '设置或清除玩家的瞄准辅助（基岩版特有的辅助瞄准）', CAT.player, [
+tpl('aimassist', '瞄准辅助', CAT.player, [
   { k: 'players', n: '玩家', t: 'selector', d: '@s' },
   { k: 'mode', n: '操作', t: 'choice', d: 'clear', c: ['clear', 'set'] },
   { k: 'angleX', n: '水平角度', t: 'number', r: false, h: 'set 时可选' },
@@ -1054,124 +1066,96 @@ tpl('aimassist', '设置或清除玩家的瞄准辅助（基岩版特有的辅�
 
 // ── 锁定昼夜 ──────────────────────────────────────────────────────────────
 // 维基 daylock 页：`daylock [lock]`，alwaysday 是别名。只接受 true / false。
-tpl('daylock', '锁定或解锁永昼', CAT.world, [
+tpl('daylock', '永昼锁定', CAT.world, [
   { k: 'lock', n: '锁定', t: 'bool', r: false, d: 'true' },
 ], 'daylock {{lock}}');
 
-// ── 服务器设置（运行时） ────────────────────────────────────────────────────
-// 维基 BE：`changesetting allow-cheats <bool>` / `changesetting difficulty <难度>`
-variant('changesetting', '在专用服务器运行时修改设置', CAT.player, [
-  { k: 'setting', n: '设置项', t: 'choice', d: 'allow-cheats', c: ['allow-cheats', 'difficulty'] },
-  { k: 'value', n: '值', d: 'true', h: 'allow-cheats 用 true/false；difficulty 用 peaceful/easy/normal/hard' },
-], [
-  { require: { setting: 'allow-cheats' }, text: 'changesetting allow-cheats {value|true}' },
-  { require: ['value'], text: 'changesetting difficulty {value}' },
-  { text: '' },
-]);
-
 // ── 清除出生点 ────────────────────────────────────────────────────────────
 // 维基 BE：`clearspawnpoint [player]`
-tpl('clearspawnpoint', '清除玩家的个人出生点', CAT.world, [
+tpl('clearspawnpoint', '清除出生点', CAT.world, [
   { k: 'player', n: '玩家', t: 'selector', r: false, d: '@s' },
 ], 'clearspawnpoint {{player}}');
 
 // ── 连接 WebSocket ────────────────────────────────────────────────────────
 // 维基 wsserver 页：`wsserver <serverUri>`，connect 是别名。
-tpl('wsserver', '连接 WebSocket 服务器（教育版/脚本调试用）', CAT.player, [
+tpl('wsserver', 'WebSocket 服务器', CAT.player, [
   { k: 'uri', n: '服务器地址', d: 'ws://localhost:19131', h: '如 ws://localhost:19131' },
 ], 'wsserver {uri}');
 
 // ── 控制方案 ──────────────────────────────────────────────────────────────
-tpl('controlscheme', '切换创作者相机的控制方案', CAT.player, [
+tpl('controlscheme', '相机控制方案', CAT.player, [
   { k: 'players', n: '玩家', t: 'selector', d: '@s' },
   { k: 'mode', n: '操作', t: 'choice', d: 'clear', c: ['clear', 'set'] },
   { k: 'scheme', n: '控制方案', r: false, h: 'set 时必填，见 controlscheme 枚举' },
 ], 'controlscheme {players} {mode} {{scheme}}');
 
-// ── 专用服务器连接 ─────────────────────────────────────────────────────────
-tpl('dedicatedwsserver', '连接专用服务器的 WebSocket 地址', CAT.player, [
-  { k: 'address', n: '服务器地址', d: 'localhost' },
-  { k: 'port', n: '端口', t: 'number', d: '19131' },
-], 'dedicatedwsserver {address} {port}');
-
 // ── 管理员 ────────────────────────────────────────────────────────────────
-tpl('op', '把玩家设为管理员', CAT.player, [
+tpl('op', '设为管理员', CAT.player, [
   { k: 'player', n: '玩家', t: 'selector', d: '@s' },
 ], 'op {player}');
 
-tpl('deop', '撤销玩家的管理员身份', CAT.player, [
+tpl('deop', '撤销管理员', CAT.player, [
   { k: 'player', n: '玩家', t: 'selector', d: '@s' },
 ], 'deop {player}');
 
 // ── 权限重载 ──────────────────────────────────────────────────────────────
 // 维基 permission 页：list / reload / set <player> [等级]；ops 是别名。
-variant('permission', '查看或重载服务器权限列表（ops 是别名）', CAT.player, [
+variant('permissions', '服务器权限', CAT.player, [
   { k: 'mode', n: '操作', t: 'choice', d: 'list', c: ['list', 'reload', 'set'] },
   { k: 'player', n: '玩家', t: 'selector', r: false, d: '@s' },
   { k: 'level', n: '权限等级', r: false, h: '如 member / operator / visitor' },
 ], [
-  { require: { mode: 'list' }, text: 'permission list' },
-  { require: { mode: 'reload' }, text: 'permission reload' },
-  { require: ['player'], text: 'permission set {player} {{level}}' },
-  { text: '' },
-]);
-
-// ── 编辑器白名单 ──────────────────────────────────────────────────────────
-// 维基把它列在 whitelist 页的 editor-allowlist 小节，操作与 allowlist 同构。
-variant('editor-allowlist', '管理 Minecraft Editor 服务器的白名单', CAT.player, [
-  { k: 'mode', n: '操作', t: 'choice', d: 'list', c: ['add', 'remove', 'list'] },
-  { k: 'name', n: '玩家名', r: false, h: 'add / remove 时填' },
-], [
-  { require: { mode: 'list' }, text: 'editor-allowlist list' },
-  { require: ['name'], text: 'editor-allowlist {mode} {name}' },
+  { require: { mode: 'list' }, text: 'permissions list' },
+  { require: { mode: 'reload' }, text: 'permissions reload' },
+  { require: ['player'], text: 'permissions set {player} {{level}}' },
   { text: '' },
 ]);
 
 // ── 附魔 ──────────────────────────────────────────────────────────────────
 // 维基 BE 两条形式：`enchant <player> <enchantmentId: int> [level]`
 //              与 `enchant <player> <enchantmentName: Enchant> [level]`
-tpl('enchant', '给玩家手持的物品附魔（不消耗经验）', CAT.item, [
+tpl('enchant', '附魔', CAT.item, [
   { k: 'player', n: '玩家', t: 'selector', d: '@s' },
   { k: 'enchantment', n: '附魔', d: 'sharpness', h: '附魔名（如 sharpness）或数字 ID' },
   { k: 'level', n: '等级', t: 'number', r: false, d: '1' },
 ], 'enchant {player} {enchantment} {{level}}');
 
 // ── 实体事件 ──────────────────────────────────────────────────────────────
-tpl('event', '对实体触发一个行为包事件', CAT.entity, [
+tpl('event', '实体事件', CAT.entity, [
   { k: 'target', n: '目标', t: 'selector', d: '@e' },
   { k: 'eventName', n: '事件名', d: 'minecraft:entity_born', h: '如 minecraft:entity_born' },
 ], 'event entity {target} {eventName}');
 
 // ── 游戏提示 ──────────────────────────────────────────────────────────────
-tpl('gametips', '开关本机的游戏提示', CAT.player, [
+tpl('gametips', '游戏提示', CAT.player, [
   { k: 'status', n: '状态', t: 'choice', d: 'on', c: ['on', 'off'] },
 ], 'gametips {status}');
 
 // ── HUD 元素 ──────────────────────────────────────────────────────────────
-tpl('hud', '显示或隐藏某个 HUD 元素', CAT.player, [
+tpl('hud', 'HUD 元素', CAT.player, [
   { k: 'target', n: '目标', t: 'selector', d: '@s' },
   { k: 'visible', n: '可见性', t: 'choice', d: 'hide', c: ['hide', 'show'] },
   { k: 'element', n: 'HUD 元素', r: false, h: '如 paper_doll、armor、tooltips、crosshair' },
 ], 'hud {target} {visible} {{element}}');
 
 // ── 世界不可变 ────────────────────────────────────────────────────────────
-tpl('immutableworld', '锁定世界，禁止玩家破坏或放置方块', CAT.world, [
+tpl('immutableworld', '锁定世界', CAT.world, [
   { k: 'value', n: '锁定', t: 'bool', r: false, d: 'true' },
 ], 'immutableworld {{value}}');
 
 // ── 踢人 ──────────────────────────────────────────────────────────────────
-tpl('kick', '把玩家踢出服务器', CAT.player, [
+tpl('kick', '踢出玩家', CAT.player, [
   { k: 'target', n: '玩家', t: 'selector', d: '@s' },
   { k: 'reason', n: '原因', t: 'long', r: false, h: '会显示给被踢的玩家' },
 ], 'kick {target} {{reason}}');
 
 // ── 在线列表 ──────────────────────────────────────────────────────────────
-tpl('list', '列出服务器上在线的玩家', CAT.player, [], 'list');
+tpl('list', '在线玩家', CAT.player, [], 'list');
 
 // ── 战利品 ────────────────────────────────────────────────────────────────
 // 维基 BE 的 TARGET 有 give / insert / spawn / replace block|entity；
 // SOURCE 有 kill / loot / mine。这里给最常用的几种组合，不堆满笛卡尔积。
-variant('loot', '把战利品表的内容给玩家 / 塞进容器 / 掉到地上', CAT.item, [
+variant('loot', '战利品', CAT.item, [
   { k: 'targetMode', n: '给到哪', t: 'choice', d: 'give', c: ['give', 'insert', 'spawn'] },
   { k: 'player', n: '玩家', t: 'selector', r: false, d: '@s', h: 'give 时用' },
   { k: 'x', n: 'X', r: false, d: '~' }, { k: 'y', n: 'Y', r: false, d: '~' }, { k: 'z', n: 'Z', r: false, d: '~' },
@@ -1188,26 +1172,14 @@ variant('loot', '把战利品表的内容给玩家 / 塞进容器 / 掉到地上
 ]);
 
 // ── 生物事件 ──────────────────────────────────────────────────────────────
-tpl('mobevent', '启用或禁用指定的生物事件', CAT.entity, [
+tpl('mobevent', '生物事件', CAT.entity, [
   { k: 'event', n: '生物事件', d: 'minecraft:pillager_patrols_event', h: '如 minecraft:pillager_patrols_event' },
   { k: 'value', n: '开关', t: 'bool', r: false, d: 'true' },
 ], 'mobevent {event} {{value}}');
 
-// ── 私聊（别名） ───────────────────────────────────────────────────────────
-// 维基：msg / w / tell 是同一条命令的三个名字，语法都是 <target> <message>。
-tpl('msg', '给指定玩家发私聊消息（tell / w 是别名）', CAT.text, [
-  { k: 'target', n: '目标', t: 'selector', d: '@a' },
-  { k: 'message', n: '消息内容', t: 'long' },
-], 'msg {target} {message}');
-
-// ── 队伍聊天 ──────────────────────────────────────────────────────────────
-tpl('party', '向当前队伍聊天频道发一条消息', CAT.text, [
-  { k: 'message', n: '消息内容', t: 'long' },
-], 'party {message}');
-
 // ── 放置结构 / 地物 ────────────────────────────────────────────────────────
 // 维基 BE：place feature / featurerule / jigsaw / structure。
-variant('place', '在指定位置放置地物、拼图或结构', CAT.world, [
+variant('place', '放置地物', CAT.world, [
   { k: 'kind', n: '类型', t: 'choice', d: 'feature', c: ['feature', 'featurerule', 'jigsaw', 'structure'] },
   { k: 'name', n: '名称', d: 'minecraft:oak', h: 'feature 填地物名（如 minecraft:oak）；structure 填结构名' },
   { k: 'x', n: 'X', r: false, d: '~' }, { k: 'y', n: 'Y', r: false, d: '~' }, { k: 'z', n: 'Z', r: false, d: '~' },
@@ -1221,7 +1193,7 @@ variant('place', '在指定位置放置地物、拼图或结构', CAT.world, [
 ]);
 
 // ── 播放动画 ──────────────────────────────────────────────────────────────
-tpl('playanimation', '让实体播放一次动画（行为包定义过的）', CAT.entity, [
+tpl('playanimation', '播放动画', CAT.entity, [
   { k: 'entity', n: '实体', t: 'selector', d: '@e' },
   { k: 'animation', n: '动画名', d: 'animation.armor_stand.attack_rot', h: '行为包里的动画名' },
   { k: 'nextState', n: '下一状态', r: false },
@@ -1230,83 +1202,51 @@ tpl('playanimation', '让实体播放一次动画（行为包定义过的）', C
   { k: 'controller', n: '控制器', r: false },
 ], 'playanimation {entity} {animation} {{nextState}} {{blendOutTime}} {{stopExpression}} {{controller}}');
 
-// ── 编辑器项目 ────────────────────────────────────────────────────────────
-tpl('project', 'Minecraft Editor 的项目工具', CAT.player, [
-  { k: 'exportType', n: '导出类型', d: 'minecraft:project', h: 'ExportTypes 枚举' },
-], 'project export {exportType}');
-
 // ── 配方 ──────────────────────────────────────────────────────────────────
 // 维基 BE：`recipe give <player> <recipe|*>` / `recipe take ...`。
 // `*` 要加引号才不会在部分版本被当通配符吃掉。
-variant('recipe', '解锁或锁定玩家的配方', CAT.item, [
+variant('recipes', '配方', CAT.item, [
   { k: 'mode', n: '操作', t: 'choice', d: 'give', c: ['give', 'take'] },
   { k: 'player', n: '玩家', t: 'selector', d: '@s' },
   { k: 'recipe', n: '配方', r: false, d: '"*"', h: '填 "*" 表示全部配方；也可填具体配方名' },
 ], [
-  { require: ['recipe'], text: 'recipe {mode} {player} {recipe}' },
-  { text: 'recipe {mode} {player} "*"' },
+  { require: ['recipe'], text: 'recipes {mode} {player} {recipe}' },
+  { text: 'recipes {mode} {player} "*"' },
 ]);
 
 // ── 重载配置 ──────────────────────────────────────────────────────────────
-tpl('reloadconfig', '重新加载变量、权限等配置文件', CAT.player, [], 'reloadconfig');
-
-tpl('reloadpacketlimitconfig', '重新加载 packetlimitconfig.json', CAT.player, [], 'reloadpacketlimitconfig');
+tpl('reloadconfig', '重载配置', CAT.player, [], 'reloadconfig');
 
 // ── 存档备份 ──────────────────────────────────────────────────────────────
 // 维基 BE 只有 `save` 一条（1.6.1 加入），子命令用于备份流程。
 // ⚠️ 维基没有列出子命令细节，这里按 BDS 的公开用法给 hold / query / resume；
 //    如果以后维基补全了，以维基为准。
-variant('save', '准备备份、查询备份状态或恢复存档', CAT.world, [
+variant('save', '存档备份', CAT.world, [
   { k: 'mode', n: '操作', t: 'choice', r: false, h: '留空 = 开始保存；hold = 挂起等待复制；query = 查询；resume = 恢复' },
 ], [
   { require: ['mode'], text: 'save {mode}' },
   { text: 'save' },
 ]);
 
-// ── 脚本调试 ──────────────────────────────────────────────────────────────
-variant('script', 'GameTest 框架的脚本调试工具', CAT.player, [
-  { k: 'group', n: '类别', t: 'choice', d: 'debugger', c: ['debugger', 'profiler', 'watchdog'] },
-  { k: 'action', n: '操作', d: 'close', h: 'debugger: close/connect/listen；profiler: start/stop；watchdog: exportstats' },
-  { k: 'host', n: '主机', r: false },
-  { k: 'port', n: '端口', t: 'number', r: false },
-], [
-  { require: { group: 'debugger' }, text: 'script debugger {action|close} {{host}} {{port}}' },
-  { require: { group: 'profiler' }, text: 'script profiler {action|start}' },
-  { require: { group: 'watchdog' }, text: 'script watchdog exportstats' },
-  { text: '' },
-]);
-
 // ── 脚本事件 ──────────────────────────────────────────────────────────────
-tpl('scriptevent', '用一个 ID 和消息触发脚本事件', CAT.player, [
+tpl('scriptevent', '脚本事件', CAT.player, [
   { k: 'messageId', n: '事件 ID', d: 'minecraft:example', h: '如 mypack:hello' },
   { k: 'message', n: '消息内容', t: 'long', r: false },
 ], 'scriptevent {messageId} {{message}}');
 
-// ── 商店优惠 ──────────────────────────────────────────────────────────────
-variant('sendshowstoreoffer', '请求向玩家显示商店优惠', CAT.player, [
-  { k: 'player', n: '玩家', t: 'selector', d: '@s' },
-  { k: 'mode', n: '方式', t: 'choice', d: 'server', c: ['server', 'offer'] },
-  { k: 'redirectType', n: '跳转类型', r: false, h: 'offer 时填，RedirectLocation 枚举' },
-  { k: 'offerId', n: '优惠 ID', r: false, h: 'offer 时填' },
-], [
-  { require: { mode: 'server' }, text: 'sendshowstoreoffer {player} server' },
-  { require: ['offerId'], text: 'sendshowstoreoffer {player} {redirectType} {offerId}' },
-  { text: '' },
-]);
-
 // ── 移动校验 ──────────────────────────────────────────────────────────────
-tpl('set_movement_authority', '设置玩家移动由客户端还是服务器校验', CAT.player, [
+tpl('setmovementauthority', '移动校验', CAT.player, [
   { k: 'authority', n: '校验方', t: 'choice', d: 'server', c: ['server', 'client'] },
-], 'set_movement_authority {authority}');
+], 'setmovementauthority {authority}');
 
 // ── 最大玩家数 ────────────────────────────────────────────────────────────
-tpl('setmaxplayers', '设置服务器允许加入的最大玩家数', CAT.player, [
+tpl('setmaxplayers', '最大玩家数', CAT.player, [
   { k: 'maxPlayers', n: '最大人数', t: 'number', d: '10' },
 ], 'setmaxplayers {maxPlayers}');
 
 // ── 个人出生点 ────────────────────────────────────────────────────────────
 // 维基 BE：`spawnpoint [player] [spawnPos: x y z]`
-variant('spawnpoint', '设置玩家的个人出生点（重生点）', CAT.world, [
+variant('spawnpoint', '个人出生点', CAT.world, [
   { k: 'player', n: '玩家', t: 'selector', r: false, d: '@s' },
   { k: 'x', n: 'X', r: false, d: '~' }, { k: 'y', n: 'Y', r: false, d: '~' }, { k: 'z', n: 'Z', r: false, d: '~' },
 ], [
@@ -1323,13 +1263,13 @@ tpl('stop', '停止服务器', CAT.player, [], 'stop');
 // ⚠️ 这条在**新版基岩版仍可用**（维基 BE 命令表列着），
 //    但官方推荐用 `execute if block` 代替。这里收录是为了"命令库完整"，
 //    描述里会说明它属于旧式检测命令。
-tpl('testforblock', '检测指定位置是不是某个方块（旧式写法，建议改用 execute if block）', CAT.world, [
+tpl('testforblock', '检测方块', CAT.world, [
   { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
   { k: 'block', n: '方块 ID', s: 'blocks' },
   { k: 'states', n: '方块状态', r: false, s: 'blockStates' },
 ], 'testforblock {x} {y} {z} {block} {{states}}');
 
-tpl('testforblocks', '检测两个区域的方块是否相同（旧式写法）', CAT.world, [
+tpl('testforblocks', '检测区域', CAT.world, [
   { k: 'x1', n: '起点 X', d: '~' }, { k: 'y1', n: '起点 Y', d: '~' }, { k: 'z1', n: '起点 Z', d: '~' },
   { k: 'x2', n: '终点 X', d: '~' }, { k: 'y2', n: '终点 Y', d: '~' }, { k: 'z2', n: '终点 Z', d: '~' },
   { k: 'dx', n: '目标 X', d: '~' }, { k: 'dy', n: '目标 Y', d: '~' }, { k: 'dz', n: '目标 Z', d: '~' },
@@ -1337,18 +1277,18 @@ tpl('testforblocks', '检测两个区域的方块是否相同（旧式写法）'
 ], 'testforblocks {x1} {y1} {z1} {x2} {y2} {z2} {dx} {dy} {dz} {{maskMode}}');
 
 // ── 切换天气 ──────────────────────────────────────────────────────────────
-tpl('toggledownfall', '在晴天与下雨之间切换', CAT.world, [], 'toggledownfall');
+tpl('toggledownfall', '切换天气', CAT.world, [], 'toggledownfall');
 
 // ── 转移服务器 ────────────────────────────────────────────────────────────
 // 维基 BE：`transfer <pfidOrMSA: string> <server: string> <port: int>`
-tpl('transfer', '把玩家转移到另一台服务器', CAT.player, [
+tpl('transferserver', '转移服务器', CAT.player, [
   { k: 'player', n: '玩家标识', d: '@s', h: 'BE 写 pfid 或 MSA 标识' },
   { k: 'server', n: '服务器地址', d: 'localhost' },
   { k: 'port', n: '端口', t: 'number', d: '19132' },
 ], 'transfer {player} {server} {port}');
 
 // ── 世界建造者 ────────────────────────────────────────────────────────────
-tpl('worldbuilder', '切换世界建造者模式（可编辑受限方块）', CAT.world, [], 'worldbuilder');
+tpl('worldbuilder', '世界建造者', CAT.world, [], 'worldbuilder');
 
 // ══════════════════════════════════════════════════════════════════════════
 // 1.20 补齐（来源：命令助手 1.2.14 解密的 cmdlib，那批命令只有中文描述、
@@ -1356,75 +1296,82 @@ tpl('worldbuilder', '切换世界建造者模式（可编辑受限方块）', CA
 // ══════════════════════════════════════════════════════════════════════════
 
 // ── 方块数据标签 ──────────────────────────────────────────────────────────
-tpl('blockdata', '修改方块的数据标签', CAT.world, [
+tpl('blockdata', '方块数据', CAT.world, [
   { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
   { k: 'data', n: '数据标签', t: 'long', h: '如告示牌 {"Text":"你好"}；内容里带空格时请自己加双引号' },
 ], 'blockdata {x} {y} {z} {data}');
 
 // ── 实体数据标签 ──────────────────────────────────────────────────────────
-tpl('entitydata', '修改实体的数据标签', CAT.entity, [
+tpl('entitydata', '实体数据', CAT.entity, [
   { k: 'target', n: '目标', t: 'selector', d: '@e' },
   { k: 'data', n: '数据标签', t: 'long', h: '如 {"Health":10}；内容里带空格时请自己加双引号' },
 ], 'entitydata {target} {data}');
 
 // ── 顶部实体方块 ──────────────────────────────────────────────────────────
-tpl('gettopsolidblock', '会获得特定位置下方的顶部非空气方块的位置', CAT.world, [
+tpl('gettopsolidblock', '顶部实心方块', CAT.world, [
   { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
 ], 'gettopsolidblock {x} {y} {z}');
 
 // ── 默认游戏模式 ──────────────────────────────────────────────────────────
-tpl('defaultgamemode', '设置默认的游戏模式', CAT.player, [
+tpl('defaultgamemode', '默认游戏模式', CAT.player, [
   { k: 'mode', n: '游戏模式', t: 'choice', d: 'survival', c: ['survival', 'creative', 'adventure', 'spectator'] },
 ], 'defaultgamemode {mode}');
 
 // ── 全游戏暂停 ────────────────────────────────────────────────────────────
-tpl('globalpause', '设置或取得所有玩家的全游戏暂停状态', CAT.world, [
+tpl('globalpause', '全局暂停', CAT.world, [
   { k: 'mode', n: '暂停', t: 'choice', d: 'true', c: ['true', 'false'], h: 'true = 暂停，false = 继续' },
 ], 'globalpause {mode}');
 
 // ── 出生点查询 ────────────────────────────────────────────────────────────
-tpl('getspawnpoint', '获取特定玩家的生成位置', CAT.player, [
+tpl('getspawnpoint', '获取出生点', CAT.player, [
   { k: 'target', n: '玩家', t: 'selector', d: '@s' },
 ], 'getspawnpoint {target}');
 
 // ── 无参的几条 ────────────────────────────────────────────────────────────
-tpl('position', '打开/关闭玩家的坐标', CAT.player, [], 'position');
+tpl('position', '坐标开关', CAT.player, [], 'position');
 
-tpl('closechat', '会关闭本地玩家打开状态下的聊天窗口', CAT.text, [], 'closechat');
+tpl('closechat', '关闭聊天', CAT.text, [], 'closechat');
 
-tpl('getlocalplayername', '返回本地玩家名称', CAT.text, [], 'getlocalplayername');
+tpl('getlocalplayername', '本地玩家名', CAT.text, [], 'getlocalplayername');
 
-tpl('getchunks', '获取已加载的区块列表', CAT.world, [], 'getchunks');
+tpl('getchunks', '已加载区块', CAT.world, [], 'getchunks');
 
 // ── 标签与物品 ────────────────────────────────────────────────────────────
-tpl('itemswithtag', '列出具有给定标记的所有项目', CAT.item, [
+tpl('itemswithtag', '带标签物品', CAT.item, [
   { k: 'tag', n: '标记', h: '如 custom:sword' },
 ], 'itemswithtag {tag}');
 
-tpl('tagsfromitem', '列出与给定项目关联的所有标记', CAT.item, [
+tpl('tagsfromitem', '物品标签', CAT.item, [
   { k: 'item', n: '物品 ID', s: 'items' },
 ], 'tagsfromitem {item}');
 
 // ── Boss 血条（4 个子命令拆开，与 structure save / music play 同一风格）──────
-tpl('bossbar add', '创建和修改 Boss 条', CAT.text, [
-  { k: 'id', n: '血条 ID', d: 'mybar', h: '自定义标识，后面 set / remove 要用同一个' },
-  { k: 'name', n: '显示名', t: 'long', d: '{"text":"Boss"}', h: 'JSON 文本，如 {"text":"末影龙"}；带空格时自己加双引号' },
-], 'bossbar add {id} {name}');
-
-tpl('bossbar set', '修改 Boss 血条的属性', CAT.text, [
-  { k: 'id', n: '血条 ID', d: 'mybar' },
-  { k: 'property', n: '属性', t: 'choice', d: 'name', c: ['name', 'color', 'style', 'value', 'max', 'visible', 'players'], h: 'name = 显示名；color = red/blue/green/yellow/purple/white/pink；style = solid/segmented_6/segmented_10/segmented_12/segmented_20；value / max = 数字；visible = true/false；players = 选择器' },
-  { k: 'value', n: '值' },
-], 'bossbar set {id} {property} {value}');
-
-tpl('bossbar remove', '删除一条 Boss 血条', CAT.text, [
-  { k: 'id', n: '血条 ID', d: 'mybar' },
-], 'bossbar remove {id}');
-
-tpl('bossbar list', '列出所有 Boss 血条', CAT.text, [], 'bossbar list');
+// ── Boss 血条（add / set / remove / list 合成一条）────────────────────
+variant('bossbar', 'Boss 血条', CAT.text, [
+  {
+    k: 'action', n: '操作', t: 'choice', d: 'add',
+    c: ['add', 'set', 'remove', 'list'],
+    l: ['创建', '修改', '删除', '列表'],
+  },
+  { k: 'id', n: '血条 ID', r: false, d: 'mybar', h: '自定义标识，后面 set / remove 要用同一个' },
+  // ⚠️ 显示名是 JSON 文本组件，不能用 t:'json'（会被再套一层引号）。
+  { k: 'name', n: '显示名', t: 'long', r: false, d: '{"text":"Boss"}', h: 'JSON 文本，如 {"text":"末影龙"}；带空格时自己加双引号' },
+  {
+    k: 'property', n: '属性', t: 'choice', r: false, d: 'color',
+    c: ['name', 'color', 'style', 'value', 'max', 'visible', 'players'],
+    l: ['显示名', '颜色', '样式', '当前值', '上限', '可见', '可见玩家'],
+  },
+  { k: 'value', n: '值', r: false, h: 'color: red/blue/green/yellow/purple/white/pink；style: solid/segmented_6/segmented_10/segmented_12/segmented_20；value / max: 数字；visible: true/false；players: 选择器' },
+], [
+  { require: { action: 'list' }, text: 'bossbar list' },
+  { require: { action: 'remove' }, text: 'bossbar remove {id}' },
+  { require: { action: 'set' }, text: 'bossbar set {id} {property} {value}' },
+  { require: { action: 'add' }, text: 'bossbar add {id} {name}' },
+  { text: 'bossbar list' },
+]);
 
 // ── 触发器（计分板驱动的玩家自触发命令）──────────────────────────────────────
-variant('trigger', '设置触发器以供激活', CAT.score, [
+variant('trigger', '触发器', CAT.score, [
   { k: 'objective', n: '目标名', d: '我的触发器', h: '必须是 trigger 类型的目标' },
   { k: 'mode', n: '操作', t: 'choice', r: false, c: ['add', 'set'], h: '留空 = 直接激活（清零）' },
   { k: 'value', n: '数值', t: 'number', r: false, h: '配合 add / set 使用' },
@@ -1434,6 +1381,41 @@ variant('trigger', '设置触发器以供激活', CAT.score, [
   { require: ['objective'], text: 'trigger {objective}' },
   { text: 'trigger 我的触发器' },
 ]);
+
+// ── 成就 ─────────────────────────────────────────────────────────────────
+variant('achievement', '成就', CAT.player, [
+  { k: 'action', n: '操作', t: 'choice', d: 'give', c: ['give', 'take'], l: ['授予', '删除'] },
+  { k: 'player', n: '玩家', t: 'selector', d: '@s' },
+  { k: 'name', n: '成就', d: '*' },
+], [
+  { require: ['action', 'player', 'name'], text: 'achievement {action} {player} {name}' },
+  { text: 'achievement give @s *' },
+]);
+
+// ── 世界年龄 ─────────────────────────────────────────────────────────────
+variant('world_age', '世界年龄', CAT.world, [
+  { k: 'action', n: '操作', t: 'choice', d: 'query', c: ['set', 'add', 'query'], l: ['设置', '增加', '查询'] },
+  { k: 'value', n: '数值', t: 'number', r: false, d: '0' },
+], [
+  { require: { action: 'query' }, text: 'world_age query' },
+  { require: ['value'], text: 'world_age {action} {value}' },
+  { text: 'world_age query' },
+]);
+
+// ── 粒子发射器 ───────────────────────────────────────────────────────────
+variant('spawnParticleEmitter', '粒子发射器', CAT.fx, [
+  { k: 'player', n: '玩家', t: 'selector', d: '@a' },
+  { k: 'effect', n: '效果', s: 'particles' },
+  { k: 'x', n: 'X', r: false, d: '~' },
+  { k: 'y', n: 'Y', r: false, d: '~' },
+  { k: 'z', n: 'Z', r: false, d: '~' },
+], [
+  { require: ['player', 'effect'], text: 'spawnParticleEmitter {player} {effect} {x} {y} {z}' },
+  { text: 'spawnParticleEmitter @a minecraft:water_drip_particle' },
+]);
+
+// ── 清除 Realm 事件 ──────────────────────────────────────────────────────
+tpl('clearrealmevents', 'Realm 事件', CAT.world, [], 'clearrealmevents');
 
 // 把中文名挂到每条命令上。
 // 放在最后统一做，而不是在 72 处定义里各写一遍 —— 那样漏一条都不会被发现，

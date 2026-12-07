@@ -360,37 +360,40 @@ class PanelService : Service(), LifecycleOwner {
         // 上限给到 75%：横屏时输入法能占到屏幕一半以上，卡在 screenH/2 会导致抬得不够。
         val ime = imeHeightPx.coerceIn(0, (screenHeight * 0.75f).toInt())
 
-        // ★ 全屏时窗口必须贴顶贴底，`y` 一律从 0 起算。
+        // ★★ 窗口**不动**。这里只把键盘高度变成内容底部的内边距。
         //
-        // 之前这里是 `y = manualOffsetY`，于是只要玩家把悬浮窗往下拖过一点点，
-        // 之后切全屏（或键盘收起）窗口就带着那个正偏移整体**下移**，顶部被裁掉，
-        // 看着像"全屏没铺满、还跟着键盘往下平移"——实测被站长抓到。
-        // 全屏形态下拖动偏移没有意义，直接弃用（切回悬浮窗时 manualOffsetY 仍是原值，
-        // 位置不会丢）。
-        val baseY = if (fullscreen) 0 else manualOffsetY
-
-        if (ime <= 0) {
-            heightAdjusted = false
-            panelParams.y = baseY
-            panelParams.height = if (fullscreen) {
-                WindowManager.LayoutParams.MATCH_PARENT
-            } else {
-                WindowManager.LayoutParams.WRAP_CONTENT
+        // 旧实现改的是 `panelParams.y` 和 `panelParams.height`，一旦 imeHeightPx
+        // 卡住不回零（悬浮窗收不到 IME insets 时的常见表现），窗口就永久停在
+        // 「抬高 + 压矮」的残影上 —— 也就是站长报的"全屏不铺满、跟着往下平移"。
+        //
+        // 现在窗口恒为 MATCH_PARENT × MATCH_PARENT 且 y = 0，物理上不可能位移；
+        // 键盘来去只改变这个 padding。**即使 ime 值不准，最坏也只是底部多一条空白**，
+        // 不会再把整个面板顶出屏幕。
+        //
+        // 内边距加在 `panel` 上而不是根容器上：根容器要保持满尺寸，
+        // [ca.xanan.top.ui.widget.FixedRatioPanel] 才能拿到真实的"可用高度"算比例。
+        if (::binding.isInitialized) {
+            val imePad = if (ime <= 0) 0 else ime
+            if (binding.panel.paddingBottom != imePad) {
+                binding.panel.setPadding(
+                    binding.panel.paddingLeft,
+                    binding.panel.paddingTop,
+                    binding.panel.paddingRight,
+                    imePad
+                )
             }
-        } else {
-            // 还没采过样（键盘在首次布局前就弹了）：退回屏幕高度，宁可按大一点，
-            // 也不要在键盘态采样把自己越缩越小。
-            val area = if (areaHeight > 0) areaHeight else screenHeight
-            val natural = if (naturalHeight > 0) naturalHeight else area
-
-            heightAdjusted = true
-            panelParams.y = baseY - ime
-            // 全屏：键盘占掉多少就让出多少，剩下的全给面板（不再受 naturalHeight 限制，
-            // 否则键盘一弹面板就缩成半截，收起后如果不重新采样就一直是半截）。
-            panelParams.height = if (fullscreen) {
-                (area - ime).coerceAtLeast(area / 2)
-            } else {
-                minOf(natural, area - ime).coerceAtLeast(area / 3)
+            // 拖动偏移改由根容器的 paddingTop 表达：panel 在 FrameLayout 里是
+            // gravity=bottom，顶部留白就等于"面板整体往下挪"，效果与原来的
+            // `y = manualOffsetY` 一致，但**窗口本身不动**，不会再有裁切风险。
+            // 全屏形态下拖动偏移没有意义，直接忽略（原值保留，切回悬浮窗还在）。
+            val topPad = if (fullscreen) 0 else manualOffsetY
+            if (binding.root.paddingTop != topPad) {
+                binding.root.setPadding(
+                    binding.root.paddingLeft,
+                    topPad,
+                    binding.root.paddingRight,
+                    binding.root.paddingBottom
+                )
             }
         }
 
@@ -435,13 +438,28 @@ class PanelService : Service(), LifecycleOwner {
     /**
      * 组装窗口参数。
      *
-     * 高度用 WRAP_CONTENT：真正的比例由 [ca.xanan.top.ui.widget.FixedRatioPanel]
-     * 在测量阶段算出来，这样横竖屏切换、分屏模式下都能自适应。
+     * ★★ 窗口尺寸**永远**是 MATCH_PARENT × MATCH_PARENT，`y` **永远是 0**。
+     *
+     * 这条规则是「全屏不铺满 / 跟着键盘往下平移」那个 bug 的根治办法，别改回去。
+     *
+     * 之前的做法是：窗口高度用 WRAP_CONTENT，键盘弹起时把 `y` 设成 `-ime`、
+     * 高度收成 `area - ime`。问题是 `imeHeightPx` 来自 [SoftKeyboardWatcher]，
+     * 而它对**悬浮窗（TYPE_APPLICATION_OVERLAY）拿不到可靠的 IME insets** ——
+     * 不少 ROM 在键盘**收起**时不派发新的 insets，值就卡在键盘高度不回零。
+     * 于是窗口一直保持"抬高 + 压矮"的残影：看着就是**面板没铺满、还往下平移**。
+     * 只要窗口还会自己移动，这个 bug 就永远杀不干净。
+     *
+     * 现在的分工：
+     *  * **窗口**：固定铺满，永不移动 —— 物理上不可能出现位移或裁切；
+     *  * **高度占比**：交给 [ca.xanan.top.ui.widget.FixedRatioPanel]，父容器给的
+     *    高度规格现在是 EXACTLY(窗口高)，它按 `heightRatio` 算，全屏即 1.0；
+     *  * **键盘避让**：只在内部加 `paddingBottom`（见 [applyWindowGeometry]），
+     *    就算差个几十像素也顶多留一条空白，绝不会把整个面板顶跑。
      */
     private fun setupWindowParams() {
         panelParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             overlayWindowType(),
             // NOT_FOCUSABLE 会让输入框收不到键盘，所以这里必须可获焦。
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -449,6 +467,8 @@ class PanelService : Service(), LifecycleOwner {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.START
+            // y 恒为 0：窗口贴死屏幕底部，任何偏移都靠内部 padding 表达。
+            y = 0
             // 抬高一点，避免被三键导航栏的手势区盖住底部按钮。
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =

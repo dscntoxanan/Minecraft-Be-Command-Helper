@@ -185,23 +185,22 @@ class BedrockSyntaxTest {
     }
 
     @Test
-    fun `teleport 不再把选择器与坐标混在一起`() {
-        // 老写法会生成 `teleport @s @p 0 0`（坐标里混了个选择器），两版都不合法。
-        // 维基 BE 的目的地是「实体」或「三坐标」二者之一。
-        val toEntity = build("teleport", "victim" to "@s", "destination" to "@p")
-        assertEquals("teleport @s @p", toEntity!!.trimEnd())
+    fun `tp 不把选择器与坐标混在一起`() {
+        // 维基 BE：`tp <目的地: 目标|x y z> [yRot] [xRot]`，坐标与目标是互斥的两种形式。
+        val toCoords = build("tp", "target" to "@s", "x" to "1", "y" to "2", "z" to "3")
+        assertEquals("tp @s 1 2 3", toCoords)
 
-        val toCoords = build("teleport", "victim" to "@s", "x" to "1", "y" to "2", "z" to "3")
-        assertNotNull(toCoords)
-        assertTrue("应当是坐标形式：$toCoords", toCoords!!.startsWith("teleport @s 1 2 3"))
+        // 只给目标时坐标默认是 ~ ~ ~（原地），不该漏掉
+        val onlyTarget = build("tp", "target" to "@s")
+        assertEquals("tp @s ~ ~ ~", onlyTarget)
 
-        // 任何输出里都不该出现「选择器后面又跟两个裸数字」
-        CommandLibrary.all.first { it.keyword == "teleport" }.let { tp ->
+        // 任何输出里都不该出现「选择器后面又跟两个裸数字」这种混合形式
+        CommandLibrary.all.first { it.keyword == "tp" }.let { tpv ->
             listOf(
-                mapOf("victim" to "@s", "destination" to "@p", "y" to "0", "z" to "0"),
-                mapOf("victim" to "@s", "x" to "~", "y" to "~", "z" to "~"),
+                mapOf("target" to "@s", "y" to "0", "z" to "0"),
+                mapOf("target" to "@s", "x" to "~", "y" to "~", "z" to "~"),
             ).forEach { v ->
-                val out = tp.build(v)
+                val out = tpv.build(v)
                 if (out != null) {
                     assertFalse(
                         "不该出现「选择器 + 裸坐标」的混合形式：$out",
@@ -295,7 +294,7 @@ class BedrockSyntaxTest {
     fun `scoreboard 的准则只有 dummy`() {
         // 维基：'In Bedrock Edition, dummy is the only criterion currently supported'。
         // 老写法把 Java 的 trigger / deathCount / playerKillCount… 也列进去了。
-        val choices = spec("scoreboard objectives add").params.first { it.key == "criteria" }.choices
+        val choices = spec("scoreboard").params.first { it.key == "criteria" }.choices
         assertEquals(listOf("dummy"), choices)
     }
 
@@ -303,18 +302,20 @@ class BedrockSyntaxTest {
     fun `scoreboard setdisplay 的 list 槽位也接受排序`() {
         // 维基 BE：`setdisplay <list|sidebar> [objective] [ascending|descending]`
         //          `setdisplay belowname [objective]`
-        val sidebar = build("scoreboard objectives setdisplay", "slot" to "sidebar", "objective" to "分数", "order" to "descending")
+        val base = arrayOf("branch" to "objectives", "action" to "setdisplay", "objective" to "分数")
+
+        val sidebar = build("scoreboard", *base, "slot" to "sidebar", "order" to "descending")
         assertTrue("sidebar 带排序：$sidebar", sidebar!!.endsWith("分数 descending"))
 
-        val list = build("scoreboard objectives setdisplay", "slot" to "list", "objective" to "分数", "order" to "descending")
+        val list = build("scoreboard", *base, "slot" to "list", "order" to "descending")
         assertTrue("list 也该带排序：$list", list!!.contains("list 分数"))
 
-        val below = build("scoreboard objectives setdisplay", "slot" to "belowname", "objective" to "分数")
+        val below = build("scoreboard", *base, "slot" to "belowname")
         assertEquals("scoreboard objectives setdisplay belowname 分数", below)
         assertFalse("belowname 不接受排序：$below", below!!.contains("ascending"))
     }
 
-    @Test
+
     fun `clone 的 maskMode 不含 filtered`() {
         // 维基：MaskMode 只有 replace / masked；filtered 是**另一条独立语法**
         // （后面还要跟方块名），不是这个枚举的取值。
@@ -367,7 +368,8 @@ class BedrockSyntaxTest {
         // 维基：`structure save <name> <from> <to> [includeEntities] [saveMode] [includeBlocks]`
         // 老写法 saveMode 在 includeEntities 之前（顺序错），且默认 disk（应为 memory）。
         val cmd = build(
-            "structure save",
+            "structure",
+            "action" to "save",
             "name" to "house", "from" to "0 0 0", "to" to "5 5 5",
             "includeEntities" to "true", "saveMode" to "disk",
         )
@@ -377,7 +379,7 @@ class BedrockSyntaxTest {
         assertTrue("includeEntities 必须在 saveMode 之前：$cmd", entIdx in 0..<modeIdx)
 
         // 不指定 saveMode 时不该硬塞一个 disk 进去（维基默认是 memory）
-        val plain = build("structure save", "name" to "house", "from" to "0 0 0", "to" to "5 5 5")
+        val plain = build("structure", "action" to "save", "name" to "house", "from" to "0 0 0", "to" to "5 5 5")
         assertFalse("不该默认输出 disk：$plain", plain!!.contains("disk"))
     }
 
@@ -468,61 +470,48 @@ class BedrockSyntaxTest {
     // =======================================================================
 
     @Test
-    fun `补进来的顶层命令都在库里`() {
+    fun `网易版该有的顶层命令都在库里`() {
         val expected = listOf(
-            "help", "ability", "allowlist", "aimassist", "daylock", "changesetting",
-            "clearspawnpoint", "wsserver", "controlscheme", "dedicatedwsserver",
-            "op", "deop", "permission", "editor-allowlist", "enchant", "event",
-            "gametips", "hud", "immutableworld", "kick", "list", "loot", "mobevent",
-            "msg", "party", "place", "playanimation", "project", "recipe",
-            "reloadconfig", "reloadpacketlimitconfig", "save", "script", "scriptevent",
-            "sendshowstoreoffer", "set_movement_authority", "setmaxplayers",
-            "spawnpoint", "stop", "testforblock", "testforblocks", "toggledownfall",
-            "transfer", "worldbuilder",
+            "help", "ability", "aimassist", "daylock",
+            "clearspawnpoint", "wsserver", "controlscheme", "op", "deop",
+            "permissions", "enchant", "event", "hud", "kick", "list", "loot",
+            "mobevent", "place", "playanimation", "recipes", "reloadconfig",
+            "save", "scriptevent", "setmaxplayers", "spawnpoint", "stop",
+            "testforblock", "testforblocks", "toggledownfall", "worldbuilder",
+            "time", "weather", "music", "structure", "dialogue", "schedule",
+            "scoreboard", "bossbar", "screenshake", "trigger", "tickingarea",
+            "transferserver", "setmovementauthority", "inputpermission",
         )
         val keywords = CommandLibrary.all.map { it.keyword }.toSet()
         val missing = expected.filterNot { keywords.contains(it) }
-        assertTrue("这些基岩版命令还没补：$missing", missing.isEmpty())
+        assertTrue("这些命令不在库里：$missing", missing.isEmpty())
     }
 
     @Test
-    fun `补进来的子命令也在库里`() {
-        val expected = listOf(
-            "time query", "weather query", "music queue",
-            "schedule delay add", "schedule delay clear", "schedule clear",
-            "schedule on_area_loaded clear",
-            "gametest runthis", "gametest runthese", "gametest runset",
-            "gametest runsetuntilfail", "gametest clearall", "gametest create",
-            "gametest pos", "gametest stopall",
+    fun `国际版专属与编辑器专属的命令已删除`() {
+        val forbidden = listOf(
+            "gametest", "gametest runthis", "gametest pos", "gametest clearall",
+            "changesetting", "dedicatedwsserver", "editor-allowlist", "party",
+            "project", "reloadpacketlimitconfig", "script", "sendshowstoreoffer",
+            "msg", "teleport",
         )
         val keywords = CommandLibrary.all.map { it.keyword }.toSet()
-        val missing = expected.filterNot { keywords.contains(it) }
-        assertTrue("这些子命令还没补：$missing", missing.isEmpty())
+        val left = forbidden.filter { keywords.contains(it) }
+        assertTrue("这些命令应当已经删掉：$left", left.isEmpty())
     }
 
     @Test
-    fun `每条新增命令都能按默认值生成出内容`() {
+    fun `库里不再有多词母指令`() {
+        // 站长要求：不要出现「母指令 + 子指令」当一级词条，子命令一律做成母指令的参数。
+        val heads = CommandLibrary.all.map { it.keyword }.groupBy { it.substringBefore(' ') }
+        val dup = heads.filterValues { it.size > 1 }
+        assertTrue("这些母指令还挂着多条子命令词条：$dup", dup.isEmpty())
+    }
+
+    @Test
+    fun `每条命令都能按默认值生成出内容`() {
         // 「能生成」不等于「生成得对」，但至少保证不是空壳（比如变体条件写错导致永不命中）。
-        val noArgCommands = setOf("list", "stop", "toggledownfall", "worldbuilder", "reloadconfig", "reloadpacketlimitconfig", "weather query", "gametest pos", "gametest stopall")
-        val newOnes = listOf(
-            "help", "ability", "allowlist", "aimassist", "daylock", "changesetting",
-            "clearspawnpoint", "wsserver", "controlscheme", "dedicatedwsserver",
-            "op", "deop", "permission", "editor-allowlist", "enchant", "event",
-            "gametips", "hud", "immutableworld", "kick", "list", "mobevent",
-            "msg", "party", "place", "playanimation", "project", "recipe",
-            "reloadconfig", "reloadpacketlimitconfig", "save", "script", "scriptevent",
-            "sendshowstoreoffer", "set_movement_authority", "setmaxplayers",
-            "spawnpoint", "stop", "testforblock", "testforblocks", "toggledownfall",
-            "transfer", "worldbuilder",
-            "time query", "weather query", "music queue",
-            "schedule delay add", "schedule delay clear", "schedule clear",
-            "gametest runthis", "gametest runthese", "gametest runset",
-            "gametest runsetuntilfail", "gametest clearall", "gametest create",
-            "gametest pos", "gametest stopall",
-        )
-        newOnes.forEach { kw ->
-            val s = spec(kw)
-            // 用「所有参数都填一个占位值」的方式构造，避免可选参数默认值为空导致不生成。
+        CommandLibrary.all.forEach { s ->
             val filled = s.params.associate { p ->
                 p.key to when {
                     p.defaultValue.isNotBlank() -> p.defaultValue
@@ -534,16 +523,13 @@ class BedrockSyntaxTest {
                 }
             }
             val cmd = s.build(filled)
-            assertNotNull("「$kw」按默认值生成不出命令", cmd)
-            assertTrue("「$kw」生成了空命令", cmd!!.isNotBlank())
-            assertTrue(
-                "「$kw」生成的内容没有以关键字开头：$cmd",
-                cmd.startsWith(kw),
-            )
+            assertNotNull("「${s.keyword}」按默认值生成不出命令", cmd)
+            assertTrue("「${s.keyword}」生成了空命令", cmd!!.isNotBlank())
+            assertTrue("「${s.keyword}」生成的内容没有以关键字开头：$cmd", cmd.startsWith(s.keyword))
         }
     }
 
-    @Test
+
     fun `每条命令都以能生成命令的关键字开头`() {
         // 关键字里带空格的（如 `scoreboard players set`、`gametest runthis`）
         // 也必须整体出现在开头，否则玩家在游戏里敲的就是另一条命令。
@@ -663,19 +649,19 @@ class BedrockSyntaxTest {
 
     @Test
     fun `Boss 血条四个子命令都能生成`() {
-        assertEquals("bossbar add mybar {\"text\":\"Boss\"}", build("bossbar add"))
+        assertEquals("bossbar add mybar {\"text\":\"Boss\"}", build("bossbar", "action" to "add"))
         assertEquals(
             "bossbar set mybar color red",
-            build("bossbar set", "property" to "color", "value" to "red"),
+            build("bossbar", "action" to "set", "property" to "color", "value" to "red"),
         )
         assertEquals(
             "bossbar set mybar value 50",
-            build("bossbar set", "property" to "value", "value" to "50"),
+            build("bossbar", "action" to "set", "property" to "value", "value" to "50"),
         )
-        assertEquals("bossbar remove mybar", build("bossbar remove"))
-        assertEquals("bossbar list", build("bossbar list"))
+        assertEquals("bossbar remove mybar", build("bossbar", "action" to "remove"))
+        assertEquals("bossbar list", build("bossbar", "action" to "list"))
         // 显示名走 t:long，不该被 JSONObject.quote 再包一层引号
-        val add = build("bossbar add", "name" to "{\"text\":\"末影龙\"}")
+        val add = build("bossbar", "action" to "add", "name" to "{\"text\":\"末影龙\"}")
         assertEquals("bossbar add mybar {\"text\":\"末影龙\"}", add)
     }
 

@@ -137,7 +137,9 @@ data class CommandSpec(
                 ParamType.TEXT, ParamType.LONG_TEXT -> "文本"
                 ParamType.NUMBER -> "整数"
                 ParamType.BOOLEAN -> "true/false"
-                ParamType.CHOICE -> param.choices.joinToString("/")
+                // 有中文标签就显示中文，玩家不用去猜 add/remove 是什么
+                ParamType.CHOICE ->
+                    (param.suggestionLabels.ifEmpty { param.choices }).joinToString("/")
                 ParamType.JSON -> "JSON"
                 ParamType.SELECTOR -> "实体"
             }
@@ -153,7 +155,8 @@ data class CommandSpec(
             ParamType.TEXT, ParamType.LONG_TEXT -> "文本"
             ParamType.NUMBER -> "整数"
             ParamType.BOOLEAN -> "true / false"
-            ParamType.CHOICE -> param.choices.joinToString(" / ")
+            ParamType.CHOICE ->
+                (param.suggestionLabels.ifEmpty { param.choices }).joinToString(" / ")
             ParamType.JSON -> "JSON 组件"
             ParamType.SELECTOR -> "目标选择器"
         }
@@ -202,7 +205,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "titleraw",
-            description = "在屏幕上显示 JSON 文本（标题 / 副标题 / 动作栏）",
+            description = "JSON 标题",
             category = "文本显示",
             aliases = listOf("标题", "大字", "屏幕文字"),
             usesJson = true,
@@ -288,7 +291,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "tellraw",
-            description = "给玩家发送一条 JSON 消息（聊天栏）",
+            description = "JSON 消息",
             category = "文本显示",
             aliases = listOf("聊天消息", "发消息"),
             usesJson = true,
@@ -315,7 +318,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "title",
-            description = "显示普通文本标题（不支持样式，要颜色请用 titleraw）",
+            description = "标题",
             category = "文本显示",
             aliases = listOf("标题文字"),
             alternatives = listOf("titleraw"),
@@ -401,7 +404,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "say",
-            description = "以系统身份向所有人发一条消息",
+            description = "系统广播",
             category = "文本显示",
             aliases = listOf("广播", "喊话"),
             params = listOf(
@@ -420,7 +423,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "tell",
-            description = "给指定玩家发私聊消息",
+            description = "私聊",
             category = "文本显示",
             aliases = listOf("私聊", "悄悄话"),
             alternatives = listOf("tellraw"),
@@ -447,7 +450,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "me",
-            description = "以动作形式发言（* 玩家名 …）",
+            description = "动作发言",
             category = "文本显示",
             aliases = listOf("动作发言"),
             params = listOf(
@@ -466,7 +469,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "give",
-            description = "给予物品，可附带自定义名称、附魔、属性等组件",
+            description = "给予物品",
             category = "物品",
             aliases = listOf("给予", "给物品"),
             usesJson = true,
@@ -525,7 +528,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "replaceitem",
-            description = "替换容器或实体身上的物品",
+            description = "替换物品",
             category = "物品",
             aliases = listOf("替换物品"),
             usesJson = true,
@@ -628,7 +631,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "clear",
-            description = "从玩家物品栏里清除物品",
+            description = "清除物品",
             category = "物品",
             aliases = listOf("清空物品", "清除物品"),
             params = listOf(
@@ -676,82 +679,78 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "scoreboard objectives add",
-            description = "新建一个计分板目标",
+            keyword = "scoreboard",
+            description = "计分板",
             category = "计分板",
-            aliases = listOf("计分板目标 新建"),
+            aliases = listOf("计分板", "记分板"),
             params = listOf(
                 CommandParam(
+                    key = "branch",
+                    label = "对象",
+                    type = ParamType.CHOICE,
+                    defaultValue = "objectives",
+                    choices = listOf("objectives", "players"),
+                    suggestions = listOf("objectives", "players"),
+                    suggestionLabels = listOf("目标", "玩家")
+                ),
+                CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "add",
+                    choices = listOf("add", "remove", "list", "setdisplay", "set", "reset", "test", "operation", "random"),
+                    suggestions = listOf("add", "remove", "list", "setdisplay", "set", "reset", "test", "operation", "random"),
+                    suggestionLabels = listOf("新建", "删除", "列表", "显示位置", "设定", "重置", "检测", "运算", "随机")
+                ),
+                CommandParam(
                     key = "objective",
-                    label = "目标名"
+                    label = "目标",
+                    defaultValue = "obj"
                 ),
                 CommandParam(
                     key = "criteria",
                     label = "准则",
                     type = ParamType.CHOICE,
+                    required = false,
                     defaultValue = "dummy",
                     choices = listOf("dummy")
                 ),
                 CommandParam(
-                    key = "display",
-                    label = "显示名",
+                    key = "player",
+                    label = "对象",
                     required = false,
-                    hint = "支持 JSON 组件"
+                    defaultValue = "@s"
                 ),
-            )
-        ) { v ->
-            if (!(v.v("objective").isNotEmpty() && v.v("criteria").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard objectives add")
-            sb.append(" ").append(v.v("objective") + " " + v.v("criteria"))
-            if (v.v("display").isNotEmpty()) sb.append(" ").append(v.v("display"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard objectives remove",
-            description = "删除一个计分板目标",
-            category = "计分板",
-            aliases = listOf("计分板目标 删除"),
-            params = listOf(
                 CommandParam(
-                    key = "objective",
-                    label = "目标名"
+                    key = "score",
+                    label = "分数",
+                    type = ParamType.NUMBER,
+                    required = false,
+                    defaultValue = "0"
                 ),
-            )
-        ) { v ->
-            if (!(v.v("objective").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard objectives remove")
-            sb.append(" ").append(v.v("objective"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard objectives list",
-            description = "列出所有计分板目标",
-            category = "计分板",
-            aliases = listOf("计分板目标 列表"),
-            params = emptyList()
-        ) { v ->
-            val sb = StringBuilder("scoreboard objectives list")
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard objectives setdisplay",
-            description = "把计分板显示在侧边栏或玩家列表",
-            category = "计分板",
-            aliases = listOf("计分板目标 显示"),
-            params = listOf(
+                CommandParam(
+                    key = "min",
+                    label = "最小值",
+                    type = ParamType.NUMBER,
+                    required = false,
+                    defaultValue = "1"
+                ),
+                CommandParam(
+                    key = "max",
+                    label = "最大值",
+                    required = false,
+                    defaultValue = "1",
+                    hint = "填 * 表示不设上限"
+                ),
                 CommandParam(
                     key = "slot",
                     label = "显示位置",
                     type = ParamType.CHOICE,
+                    required = false,
                     defaultValue = "sidebar",
-                    choices = listOf("sidebar", "list", "belowname")
-                ),
-                CommandParam(
-                    key = "objective",
-                    label = "目标名"
+                    choices = listOf("sidebar", "list", "belowname"),
+                    suggestions = listOf("sidebar", "list", "belowname"),
+                    suggestionLabels = listOf("侧边栏", "玩家列表", "头顶名字")
                 ),
                 CommandParam(
                     key = "order",
@@ -759,271 +758,105 @@ object CommandLibrary {
                     type = ParamType.CHOICE,
                     required = false,
                     defaultValue = "ascending",
-                    choices = listOf("ascending", "descending")
-                ),
-            )
-        ) { v ->
-            if (v.vOr("slot", "") == "belowname") {
-                if (!(v.v("objective").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("scoreboard objectives setdisplay")
-                sb.append(" ").append("belowname " + v.v("objective"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("objective").isNotEmpty()) {
-                if (!(v.v("slot").isNotEmpty() && v.v("objective").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("scoreboard objectives setdisplay")
-                sb.append(" ").append(v.v("slot") + " " + v.v("objective") + " " + v.vOr("order", "ascending"))
-                return@CommandSpec sb.toString()
-            }
-            if (!(v.v("slot").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard objectives setdisplay")
-            sb.append(" ").append(v.v("slot"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard players set",
-            description = "设置某个玩家（或假玩家）的分数",
-            category = "计分板",
-            aliases = listOf("计分板 设置分数"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家 / 假玩家名",
-                    defaultValue = "@s"
-                ),
-                CommandParam(
-                    key = "objective",
-                    label = "目标名"
-                ),
-                CommandParam(
-                    key = "score",
-                    label = "分数",
-                    type = ParamType.NUMBER,
-                    defaultValue = "0"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("score").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard players set")
-            sb.append(" ").append(v.v("player") + " " + v.v("objective") + " " + v.v("score"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard players add",
-            description = "给分数加上一个值（可为负数）",
-            category = "计分板",
-            aliases = listOf("计分板 加分"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家 / 假玩家名",
-                    defaultValue = "@s"
-                ),
-                CommandParam(
-                    key = "objective",
-                    label = "目标名"
-                ),
-                CommandParam(
-                    key = "score",
-                    label = "增加量",
-                    type = ParamType.NUMBER,
-                    defaultValue = "1"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("score").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard players add")
-            sb.append(" ").append(v.v("player") + " " + v.v("objective") + " " + v.v("score"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard players remove",
-            description = "从分数里减去一个值",
-            category = "计分板",
-            aliases = listOf("计分板 减分"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家 / 假玩家名",
-                    defaultValue = "@s"
-                ),
-                CommandParam(
-                    key = "objective",
-                    label = "目标名"
-                ),
-                CommandParam(
-                    key = "score",
-                    label = "减少量",
-                    type = ParamType.NUMBER,
-                    defaultValue = "1"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("score").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard players remove")
-            sb.append(" ").append(v.v("player") + " " + v.v("objective") + " " + v.v("score"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard players reset",
-            description = "重置分数（清空某个目标上的记录）",
-            category = "计分板",
-            aliases = listOf("计分板 重置分数"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家 / 假玩家名",
-                    defaultValue = "@s"
-                ),
-                CommandParam(
-                    key = "objective",
-                    label = "目标名",
-                    required = false,
-                    hint = "留空 = 清空该玩家所有目标上的分"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("player").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard players reset")
-            sb.append(" ").append(v.v("player"))
-            if (v.v("objective").isNotEmpty()) sb.append(" ").append(v.v("objective"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard players test",
-            description = "判断分数是否落在指定区间，成立时输出结果（配合命令方块做条件）",
-            category = "计分板",
-            aliases = listOf("计分板 检测分数"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "对象 / 实体",
-                    defaultValue = "@p"
-                ),
-                CommandParam(
-                    key = "objective",
-                    label = "记分项"
-                ),
-                CommandParam(
-                    key = "min",
-                    label = "最小值",
-                    type = ParamType.NUMBER,
-                    defaultValue = "1"
-                ),
-                CommandParam(
-                    key = "max",
-                    label = "最大值",
-                    required = false,
-                    hint = "填 * 表示不设上限"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("min").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard players test")
-            sb.append(" ").append(v.v("player") + " " + v.v("objective") + " " + v.v("min") + " " + v.vOr("max", "*"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard players operation",
-            description = "对两个分数做运算（赋值 / 加减乘除取余 / 取最大最小）",
-            category = "计分板",
-            aliases = listOf("计分板 运算"),
-            params = listOf(
-                CommandParam(
-                    key = "target",
-                    label = "被修改的对象",
-                    defaultValue = "@s"
-                ),
-                CommandParam(
-                    key = "targetObjective",
-                    label = "被修改的记分项"
+                    choices = listOf("ascending", "descending"),
+                    suggestions = listOf("ascending", "descending"),
+                    suggestionLabels = listOf("升序", "降序")
                 ),
                 CommandParam(
                     key = "operator",
                     label = "运算符",
                     type = ParamType.CHOICE,
+                    required = false,
                     defaultValue = "=",
                     choices = listOf("=", "+=", "-=", "*=", "/=", "%=", "><", "<", ">")
                 ),
                 CommandParam(
                     key = "source",
                     label = "来源对象",
+                    required = false,
                     defaultValue = "@s"
                 ),
                 CommandParam(
                     key = "sourceObjective",
-                    label = "来源记分项"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("target").isNotEmpty() && v.v("targetObjective").isNotEmpty() && v.v("operator").isNotEmpty() && v.v("source").isNotEmpty() && v.v("sourceObjective").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard players operation")
-            sb.append(" ").append(v.v("target") + " " + v.v("targetObjective") + " " + v.v("operator") + " " + v.v("source") + " " + v.v("sourceObjective"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard players random",
-            description = "给分数随机赋一个区间内的值",
-            category = "计分板",
-            aliases = listOf("计分板 随机分数"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家 / 假玩家名",
-                    defaultValue = "@s"
-                ),
-                CommandParam(
-                    key = "objective",
-                    label = "目标名"
-                ),
-                CommandParam(
-                    key = "min",
-                    label = "最小值",
-                    type = ParamType.NUMBER,
-                    defaultValue = "1"
-                ),
-                CommandParam(
-                    key = "max",
-                    label = "最大值",
-                    type = ParamType.NUMBER,
-                    defaultValue = "6"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("min").isNotEmpty() && v.v("max").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("scoreboard players random")
-            sb.append(" ").append(v.v("player") + " " + v.v("objective") + " " + v.v("min") + " " + v.v("max"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "scoreboard players list",
-            description = "列出玩家记录的全部记分项",
-            category = "计分板",
-            aliases = listOf("计分板 列出分数"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家名",
+                    label = "来源目标",
                     required = false
                 ),
             )
         ) { v ->
-            val sb = StringBuilder("scoreboard players list")
-            if (v.v("player").isNotEmpty()) sb.append(" ").append(v.v("player"))
+            if (v.vOr("branch", "") == "objectives" && v.vOr("action", "") == "list") {
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("objectives list")
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "objectives" && v.vOr("action", "") == "remove") {
+                if (!(v.v("objective").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("objectives remove " + v.v("objective"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "objectives" && v.vOr("action", "") == "setdisplay" && v.vOr("slot", "") == "belowname") {
+                if (!(v.v("objective").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("objectives setdisplay belowname " + v.v("objective"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "objectives" && v.vOr("action", "") == "setdisplay") {
+                if (!(v.v("slot").isNotEmpty() && v.v("objective").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("objectives setdisplay " + v.v("slot") + " " + v.v("objective") + " " + v.vOr("order", "ascending"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "objectives") {
+                if (!(v.v("objective").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("objectives add " + v.v("objective") + " " + v.vOr("criteria", "dummy"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "players" && v.vOr("action", "") == "test") {
+                if (!(v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("min").isNotEmpty() && v.v("max").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("players test " + v.v("player") + " " + v.v("objective") + " " + v.v("min") + " " + v.v("max"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "players" && v.vOr("action", "") == "operation") {
+                if (!(v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("operator").isNotEmpty() && v.v("source").isNotEmpty() && v.v("sourceObjective").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("players operation " + v.v("player") + " " + v.v("objective") + " " + v.v("operator") + " " + v.v("source") + " " + v.v("sourceObjective"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "players" && v.vOr("action", "") == "random") {
+                if (!(v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("min").isNotEmpty() && v.v("max").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("players random " + v.v("player") + " " + v.v("objective") + " " + v.v("min") + " " + v.v("max"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "players" && v.vOr("action", "") == "reset") {
+                if (!(v.v("player").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("players reset " + v.v("player"))
+                if (v.v("objective").isNotEmpty()) sb.append(" ").append(v.v("objective"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "players" && v.vOr("action", "") == "list") {
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("players list")
+                if (v.v("player").isNotEmpty()) sb.append(" ").append(v.v("player"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "players") {
+                if (!(v.v("action").isNotEmpty() && v.v("player").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("score").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("scoreboard")
+                sb.append(" ").append("players " + v.v("action") + " " + v.v("player") + " " + v.v("objective") + " " + v.v("score"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("scoreboard")
+            sb.append(" ").append("objectives list")
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "setblock",
-            description = "在指定坐标放置方块",
+            description = "放置方块",
             category = "世界与方块",
             aliases = listOf("放置方块", "设置方块"),
             params = listOf(
@@ -1087,7 +920,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "fill",
-            description = "用方块填充一个区域",
+            description = "填充",
             category = "世界与方块",
             aliases = listOf("填充方块", "区域填充"),
             params = listOf(
@@ -1166,7 +999,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "clone",
-            description = "复制一块区域到另一处",
+            description = "复制区域",
             category = "世界与方块",
             aliases = listOf("复制区域", "克隆"),
             params = listOf(
@@ -1240,115 +1073,117 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "time set",
-            description = "设置世界时间",
+            keyword = "time",
+            description = "时间",
             category = "世界与方块",
-            aliases = listOf("设置时间"),
+            aliases = listOf("时间"),
             params = listOf(
                 CommandParam(
-                    key = "value",
-                    label = "时间",
+                    key = "action",
+                    label = "操作",
                     type = ParamType.CHOICE,
-                    defaultValue = "day",
-                    choices = listOf("day", "noon", "sunset", "night", "midnight", "sunrise")
+                    defaultValue = "set",
+                    choices = listOf("set", "add", "query"),
+                    suggestions = listOf("set", "add", "query"),
+                    suggestionLabels = listOf("设定", "推进", "查询")
                 ),
-            )
-        ) { v ->
-            if (!(v.v("value").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("time set")
-            sb.append(" ").append(v.v("value"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "time add",
-            description = "把世界时间往前推一段",
-            category = "世界与方块",
-            aliases = listOf("推进时间"),
-            params = listOf(
+                CommandParam(
+                    key = "value",
+                    label = "时刻",
+                    type = ParamType.CHOICE,
+                    required = false,
+                    defaultValue = "day",
+                    choices = listOf("day", "noon", "sunset", "night", "midnight", "sunrise"),
+                    suggestions = listOf("day", "noon", "sunset", "night", "midnight", "sunrise"),
+                    suggestionLabels = listOf("白天", "正午", "日落", "夜晚", "午夜", "日出")
+                ),
                 CommandParam(
                     key = "amount",
-                    label = "推进量",
+                    label = "刻数",
                     type = ParamType.NUMBER,
-                    defaultValue = "1000"
+                    required = false,
+                    defaultValue = "1000",
+                    hint = "20 刻 = 1 秒"
                 ),
-            )
-        ) { v ->
-            if (!(v.v("amount").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("time add")
-            sb.append(" ").append(v.v("amount"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "time query",
-            description = "查询当前时间是白天还是夜晚、或已过多少刻",
-            category = "世界与方块",
-            aliases = listOf("查询时间"),
-            params = listOf(
                 CommandParam(
-                    key = "value",
-                    label = "查询内容",
+                    key = "query",
+                    label = "查询项",
                     type = ParamType.CHOICE,
+                    required = false,
                     defaultValue = "daytime",
-                    choices = listOf("daytime", "gametime", "day")
+                    choices = listOf("daytime", "gametime", "day"),
+                    suggestions = listOf("daytime", "gametime", "day"),
+                    suggestionLabels = listOf("当天时刻", "游戏刻", "天数")
                 ),
             )
         ) { v ->
-            if (!(v.v("value").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("time query")
-            sb.append(" ").append(v.v("value"))
+            if (v.vOr("action", "") == "add") {
+                if (!(v.v("amount").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("time")
+                sb.append(" ").append("add " + v.v("amount"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "query") {
+                if (!(v.v("query").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("time")
+                sb.append(" ").append("query " + v.v("query"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.v("value").isNotEmpty()) {
+                if (!(v.v("value").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("time")
+                sb.append(" ").append("set " + v.v("value"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("time")
+            sb.append(" ").append("set day")
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "weather",
-            description = "切换天气",
+            description = "天气",
             category = "世界与方块",
             aliases = listOf("天气"),
             params = listOf(
                 CommandParam(
-                    key = "type",
+                    key = "action",
                     label = "天气",
                     type = ParamType.CHOICE,
                     defaultValue = "clear",
-                    choices = listOf("clear", "rain", "thunder")
+                    choices = listOf("clear", "rain", "thunder", "query"),
+                    suggestions = listOf("clear", "rain", "thunder", "query"),
+                    suggestionLabels = listOf("晴", "雨", "雷暴", "查询")
                 ),
                 CommandParam(
                     key = "duration",
-                    label = "持续（游戏刻）",
+                    label = "刻数",
                     type = ParamType.NUMBER,
                     required = false,
                     hint = "20 刻 = 1 秒；不填由游戏决定"
                 ),
             )
         ) { v ->
-            if (v.v("duration").isNotEmpty()) {
-                if (!(v.v("type").isNotEmpty() && v.v("duration").isNotEmpty())) return@CommandSpec null
+            if (v.vOr("action", "") == "query") {
                 val sb = StringBuilder("weather")
-                sb.append(" ").append(v.v("type") + " " + v.v("duration"))
+                sb.append(" ").append("query")
                 return@CommandSpec sb.toString()
             }
-            if (!(v.v("type").isNotEmpty())) return@CommandSpec null
+            if (v.v("duration").isNotEmpty()) {
+                if (!(v.v("action").isNotEmpty() && v.v("duration").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("weather")
+                sb.append(" ").append(v.v("action") + " " + v.v("duration"))
+                return@CommandSpec sb.toString()
+            }
+            if (!(v.v("action").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("weather")
-            sb.append(" ").append(v.v("type"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "weather query",
-            description = "查询当前天气",
-            category = "世界与方块",
-            aliases = listOf("查询天气"),
-            params = emptyList()
-        ) { v ->
-            val sb = StringBuilder("weather query")
+            sb.append(" ").append(v.v("action"))
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "difficulty",
-            description = "设置游戏难度",
+            description = "游戏难度",
             category = "世界与方块",
             aliases = listOf("难度"),
             params = listOf(
@@ -1369,7 +1204,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "locate",
-            description = "查找最近的生物群系或结构并给出坐标",
+            description = "定位",
             category = "世界与方块",
             aliases = listOf("查找结构", "定位"),
             params = listOf(
@@ -1401,7 +1236,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "setworldspawn",
-            description = "设置世界出生点",
+            description = "世界出生点",
             category = "世界与方块",
             aliases = listOf("设置出生点"),
             params = listOf(
@@ -1437,7 +1272,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "gamerule",
-            description = "修改游戏规则",
+            description = "游戏规则",
             category = "世界与方块",
             aliases = listOf("游戏规则"),
             params = listOf(
@@ -1468,7 +1303,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "tickingarea",
-            description = "创建常加载区域（让远处区块保持运行）",
+            description = "常加载区域",
             category = "世界与方块",
             aliases = listOf("常加载区域"),
             params = listOf(
@@ -1523,7 +1358,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "effect",
-            description = "给予或清除状态效果",
+            description = "状态效果",
             category = "实体与效果",
             aliases = listOf("状态效果", "药水效果"),
             params = listOf(
@@ -1602,7 +1437,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "summon",
-            description = "生成一个实体",
+            description = "生成实体",
             category = "实体与效果",
             aliases = listOf("生成生物", "刷怪"),
             params = listOf(
@@ -1692,7 +1527,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "kill",
-            description = "清除实体（对自己用等于自杀）",
+            description = "清除实体",
             category = "实体与效果",
             aliases = listOf("清除实体", "杀死"),
             params = listOf(
@@ -1712,7 +1547,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "damage",
-            description = "对实体造成指定类型与数值的伤害",
+            description = "造成伤害",
             category = "实体与效果",
             aliases = listOf("造成伤害"),
             params = listOf(
@@ -1748,7 +1583,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "tag",
-            description = "给实体加标签 / 移除标签（做条件判断的基础）",
+            description = "实体标签",
             category = "实体与效果",
             aliases = listOf("标签"),
             params = listOf(
@@ -1793,7 +1628,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "testfor",
-            description = "检测是否存在符合条件的实体（命令方块条件用）",
+            description = "检测实体",
             category = "实体与效果",
             aliases = listOf("检测实体"),
             params = listOf(
@@ -1813,7 +1648,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "ride",
-            description = "让实体骑乘 / 下来 / 召唤骑手与坐骑",
+            description = "骑乘",
             category = "实体与效果",
             aliases = listOf("骑乘"),
             params = listOf(
@@ -1925,7 +1760,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "tp",
-            description = "传送实体",
+            description = "传送",
             category = "实体与效果",
             aliases = listOf("传送"),
             params = listOf(
@@ -1972,111 +1807,8 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "teleport",
-            description = "传送实体（tp 的完整写法，两者等价）",
-            category = "实体与效果",
-            aliases = listOf("完整传送"),
-            params = listOf(
-                CommandParam(
-                    key = "victim",
-                    label = "被传送者",
-                    type = ParamType.SELECTOR,
-                    required = false,
-                    hint = "留空 = 传送自己"
-                ),
-                CommandParam(
-                    key = "destination",
-                    label = "目的地实体",
-                    type = ParamType.SELECTOR,
-                    required = false,
-                    hint = "传送到某实体身上；与坐标二选一"
-                ),
-                CommandParam(
-                    key = "x",
-                    label = "X",
-                    required = false,
-                    defaultValue = "~"
-                ),
-                CommandParam(
-                    key = "y",
-                    label = "Y",
-                    required = false,
-                    defaultValue = "~"
-                ),
-                CommandParam(
-                    key = "z",
-                    label = "Z",
-                    required = false,
-                    defaultValue = "~"
-                ),
-                CommandParam(
-                    key = "yRot",
-                    label = "水平朝向",
-                    required = false,
-                    hint = "如 90 或 ~"
-                ),
-                CommandParam(
-                    key = "xRot",
-                    label = "垂直朝向",
-                    required = false
-                ),
-                CommandParam(
-                    key = "checkForBlocks",
-                    label = "检查阻挡",
-                    type = ParamType.BOOLEAN,
-                    required = false,
-                    hint = "true = 目标位置被挡住就不传送"
-                ),
-            )
-        ) { v ->
-            if (v.v("victim").isNotEmpty() && v.v("destination").isNotEmpty()) {
-                if (!(v.v("victim").isNotEmpty() && v.v("destination").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("victim") + " " + v.v("destination"))
-                if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("victim").isNotEmpty() && v.v("yRot").isNotEmpty()) {
-                if (!(v.v("victim").isNotEmpty() && v.v("yRot").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("victim") + " " + v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~") + " " + v.v("yRot") + " " + v.vOr("xRot", "0"))
-                if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("victim").isNotEmpty()) {
-                if (!(v.v("victim").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("victim") + " " + v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~"))
-                if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("destination").isNotEmpty()) {
-                if (!(v.v("destination").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("destination"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("yRot").isNotEmpty()) {
-                if (!(v.v("yRot").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.vOr("x", "~") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~") + " " + v.v("yRot") + " " + v.vOr("xRot", "0"))
-                if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("x").isNotEmpty()) {
-                if (!(v.v("x").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("teleport")
-                sb.append(" ").append(v.v("x") + " " + v.vOr("y", "~") + " " + v.vOr("z", "~"))
-                if (v.v("checkForBlocks").isNotEmpty()) sb.append(" ").append(v.v("checkForBlocks"))
-                return@CommandSpec sb.toString()
-            }
-            val sb = StringBuilder("teleport")
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
             keyword = "particle",
-            description = "在指定位置播放粒子效果",
+            description = "粒子效果",
             category = "特效与音效",
             aliases = listOf("粒子", "特效粒子"),
             params = listOf(
@@ -2111,7 +1843,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "playsound",
-            description = "给玩家播放音效",
+            description = "播放音效",
             category = "特效与音效",
             aliases = listOf("音效", "播放声音"),
             params = listOf(
@@ -2187,7 +1919,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "camera",
-            description = "控制玩家镜头（运镜 / 淡入淡出 / 视角绑定，基岩版特有，做剧情演出用）",
+            description = "镜头控制",
             category = "特效与音效",
             aliases = listOf("镜头", "运镜"),
             params = listOf(
@@ -2366,7 +2098,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "fog",
-            description = "给玩家套用 / 移除迷雾（做气氛）",
+            description = "迷雾",
             category = "特效与音效",
             aliases = listOf("迷雾"),
             params = listOf(
@@ -2415,11 +2147,20 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "camerashake add",
-            description = "给玩家加镜头抖动（爆炸 / 地震气氛）",
+            keyword = "screenshake",
+            description = "镜头抖动",
             category = "特效与音效",
-            aliases = listOf("镜头抖动"),
+            aliases = listOf("镜头抖动", "晃动"),
             params = listOf(
+                CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "add",
+                    choices = listOf("add", "stop"),
+                    suggestions = listOf("add", "stop"),
+                    suggestionLabels = listOf("开始", "停止")
+                ),
                 CommandParam(
                     key = "player",
                     label = "玩家",
@@ -2435,50 +2176,38 @@ object CommandLibrary {
                 ),
                 CommandParam(
                     key = "seconds",
-                    label = "持续秒数",
+                    label = "秒数",
                     type = ParamType.NUMBER,
                     required = false,
                     defaultValue = "1"
                 ),
                 CommandParam(
                     key = "shakeType",
-                    label = "抖动类型",
+                    label = "类型",
                     type = ParamType.CHOICE,
                     required = false,
                     defaultValue = "positional",
-                    choices = listOf("positional", "rotational")
+                    choices = listOf("positional", "rotational"),
+                    suggestions = listOf("positional", "rotational"),
+                    suggestionLabels = listOf("位置", "视角")
                 ),
             )
         ) { v ->
-            if (!(v.v("player").isNotEmpty() && v.v("intensity").isNotEmpty() && v.v("seconds").isNotEmpty() && v.v("shakeType").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("camerashake add")
-            sb.append(" ").append(v.v("player") + " " + v.v("intensity") + " " + v.v("seconds") + " " + v.v("shakeType"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "camerashake stop",
-            description = "停止镜头抖动",
-            category = "特效与音效",
-            aliases = listOf("停止镜头抖动"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家",
-                    type = ParamType.SELECTOR,
-                    defaultValue = "@a"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("player").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("camerashake stop")
-            sb.append(" ").append(v.v("player"))
+            if (v.vOr("action", "") == "stop") {
+                if (!(v.v("player").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("screenshake")
+                sb.append(" ").append("stop " + v.v("player"))
+                return@CommandSpec sb.toString()
+            }
+            if (!(v.v("player").isNotEmpty() && v.v("intensity").isNotEmpty() && v.v("seconds").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("screenshake")
+            sb.append(" ").append("add " + v.v("player") + " " + v.v("intensity") + " " + v.v("seconds") + " " + v.vOr("shakeType", "positional"))
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "stopsound",
-            description = "停止正在播放的音效",
+            description = "停止音效",
             category = "特效与音效",
             aliases = listOf("停止音效"),
             params = listOf(
@@ -2506,97 +2235,24 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "music play",
-            description = "播放背景音乐",
+            keyword = "music",
+            description = "音乐",
             category = "特效与音效",
-            aliases = listOf("播放音乐"),
+            aliases = listOf("音乐"),
             params = listOf(
                 CommandParam(
-                    key = "track",
-                    label = "曲目",
-                    hint = "如 music.game、music.overworld",
-                    suggestions = Suggest.musics.map { it.id },
-                    suggestionLabels = Suggest.musics.map { it.name }
-                ),
-                CommandParam(
-                    key = "volume",
-                    label = "音量",
-                    type = ParamType.NUMBER,
-                    required = false,
-                    defaultValue = "1"
-                ),
-                CommandParam(
-                    key = "fadeSeconds",
-                    label = "淡入秒数",
-                    type = ParamType.NUMBER,
-                    required = false,
-                    defaultValue = "1"
-                ),
-                CommandParam(
-                    key = "repeatMode",
-                    label = "循环方式",
+                    key = "action",
+                    label = "操作",
                     type = ParamType.CHOICE,
-                    required = false,
-                    defaultValue = "play_once",
-                    choices = listOf("play_once", "loop")
+                    defaultValue = "play",
+                    choices = listOf("play", "stop", "volume", "queue"),
+                    suggestions = listOf("play", "stop", "volume", "queue"),
+                    suggestionLabels = listOf("播放", "停止", "音量", "排队")
                 ),
-            )
-        ) { v ->
-            if (!(v.v("track").isNotEmpty() && v.v("volume").isNotEmpty() && v.v("fadeSeconds").isNotEmpty() && v.v("repeatMode").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("music play")
-            sb.append(" ").append(v.v("track") + " " + v.v("volume") + " " + v.v("fadeSeconds") + " " + v.v("repeatMode"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "music stop",
-            description = "停止背景音乐",
-            category = "特效与音效",
-            aliases = listOf("停止音乐"),
-            params = listOf(
-                CommandParam(
-                    key = "fadeSeconds",
-                    label = "淡出秒数",
-                    type = ParamType.NUMBER,
-                    required = false,
-                    defaultValue = "1"
-                ),
-            )
-        ) { v ->
-            val sb = StringBuilder("music stop")
-            if (v.v("fadeSeconds").isNotEmpty()) sb.append(" ").append(v.v("fadeSeconds"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "music volume",
-            description = "调整音乐音量",
-            category = "特效与音效",
-            aliases = listOf("音乐音量"),
-            params = listOf(
-                CommandParam(
-                    key = "volume",
-                    label = "音量",
-                    type = ParamType.NUMBER,
-                    defaultValue = "1"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("volume").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("music volume")
-            sb.append(" ").append(v.v("volume"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "music queue",
-            description = "把一首曲目排进播放队列",
-            category = "特效与音效",
-            aliases = listOf("音乐 排队"),
-            params = listOf(
                 CommandParam(
                     key = "track",
                     label = "曲目",
+                    required = false,
                     defaultValue = "music.game",
                     hint = "如 music.game、music.overworld",
                     suggestions = Suggest.musics.map { it.id },
@@ -2611,33 +2267,61 @@ object CommandLibrary {
                 ),
                 CommandParam(
                     key = "fadeSeconds",
-                    label = "淡入秒数",
+                    label = "淡入淡出秒数",
                     type = ParamType.NUMBER,
                     required = false,
                     defaultValue = "1"
                 ),
                 CommandParam(
                     key = "repeatMode",
-                    label = "循环方式",
+                    label = "循环",
                     type = ParamType.CHOICE,
                     required = false,
                     defaultValue = "play_once",
-                    choices = listOf("play_once", "loop")
+                    choices = listOf("play_once", "loop"),
+                    suggestions = listOf("play_once", "loop"),
+                    suggestionLabels = listOf("单次", "循环")
                 ),
             )
         ) { v ->
-            if (!(v.v("track").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("music queue")
-            sb.append(" ").append(v.v("track"))
-            if (v.v("volume").isNotEmpty()) sb.append(" ").append(v.v("volume"))
-            if (v.v("fadeSeconds").isNotEmpty()) sb.append(" ").append(v.v("fadeSeconds"))
-            if (v.v("repeatMode").isNotEmpty()) sb.append(" ").append(v.v("repeatMode"))
+            if (v.vOr("action", "") == "stop") {
+                val sb = StringBuilder("music")
+                sb.append(" ").append("stop")
+                if (v.v("fadeSeconds").isNotEmpty()) sb.append(" ").append(v.v("fadeSeconds"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "volume") {
+                if (!(v.v("volume").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("music")
+                sb.append(" ").append("volume " + v.v("volume"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "queue") {
+                if (!(v.v("track").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("music")
+                sb.append(" ").append("queue " + v.v("track"))
+                if (v.v("volume").isNotEmpty()) sb.append(" ").append(v.v("volume"))
+                if (v.v("fadeSeconds").isNotEmpty()) sb.append(" ").append(v.v("fadeSeconds"))
+                if (v.v("repeatMode").isNotEmpty()) sb.append(" ").append(v.v("repeatMode"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "play") {
+                if (!(v.v("track").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("music")
+                sb.append(" ").append("play " + v.v("track"))
+                if (v.v("volume").isNotEmpty()) sb.append(" ").append(v.v("volume"))
+                if (v.v("fadeSeconds").isNotEmpty()) sb.append(" ").append(v.v("fadeSeconds"))
+                if (v.v("repeatMode").isNotEmpty()) sb.append(" ").append(v.v("repeatMode"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("music")
+            sb.append(" ").append("stop")
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "gamemode",
-            description = "切换游戏模式",
+            description = "游戏模式",
             category = "玩家与游戏规则",
             aliases = listOf("游戏模式"),
             params = listOf(
@@ -2667,7 +2351,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "xp",
-            description = "给玩家增加或扣除经验",
+            description = "经验值",
             category = "玩家与游戏规则",
             aliases = listOf("经验"),
             params = listOf(
@@ -2695,7 +2379,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "execute",
-            description = "以指定身份 / 条件执行命令（新版子命令语法）",
+            description = "条件执行",
             category = "玩家与游戏规则",
             aliases = listOf("执行", "条件执行"),
             params = listOf(
@@ -2821,7 +2505,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "spreadplayers",
-            description = "把实体随机散布在一片区域里（做小游戏开局很好用）",
+            description = "随机散布",
             category = "玩家与游戏规则",
             aliases = listOf("随机散布"),
             params = listOf(
@@ -2863,7 +2547,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "inputpermission",
-            description = "开关或查询玩家的移动 / 视角输入（做剧情锁操作）",
+            description = "输入权限",
             category = "玩家与游戏规则",
             aliases = listOf("输入权限"),
             params = listOf(
@@ -2915,11 +2599,20 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "structure save",
-            description = "把一块区域保存成结构（做地标 / 建筑复制）",
+            keyword = "structure",
+            description = "结构",
             category = "世界与方块",
-            aliases = listOf("结构 保存"),
+            aliases = listOf("结构"),
             params = listOf(
+                CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "save",
+                    choices = listOf("save", "load", "delete"),
+                    suggestions = listOf("save", "load", "delete"),
+                    suggestionLabels = listOf("保存", "加载", "删除")
+                ),
                 CommandParam(
                     key = "name",
                     label = "结构名"
@@ -2927,89 +2620,31 @@ object CommandLibrary {
                 CommandParam(
                     key = "from",
                     label = "起始坐标",
+                    required = false,
                     defaultValue = "~ ~ ~"
                 ),
                 CommandParam(
                     key = "to",
                     label = "结束坐标",
+                    required = false,
                     defaultValue = "~ ~ ~"
-                ),
-                CommandParam(
-                    key = "includeEntities",
-                    label = "包含实体",
-                    type = ParamType.BOOLEAN,
-                    required = false,
-                    defaultValue = "false"
-                ),
-                CommandParam(
-                    key = "saveMode",
-                    label = "保存方式",
-                    type = ParamType.CHOICE,
-                    required = false,
-                    hint = "留空 = memory（内存，重启就没了）；disk = 存到磁盘"
-                ),
-                CommandParam(
-                    key = "includeBlocks",
-                    label = "包含方块",
-                    type = ParamType.BOOLEAN,
-                    required = false,
-                    defaultValue = "true"
-                ),
-            )
-        ) { v ->
-            if (v.v("includeBlocks").isNotEmpty()) {
-                if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty() && v.v("includeBlocks").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("structure save")
-                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to"))
-                if (v.v("includeEntities").isNotEmpty()) sb.append(" ").append(v.v("includeEntities"))
-                if (v.v("saveMode").isNotEmpty()) sb.append(" ").append(v.v("saveMode"))
-                sb.append(" " + v.v("includeBlocks"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("includeEntities").isNotEmpty()) {
-                if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty() && v.v("includeEntities").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("structure save")
-                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to") + " " + v.v("includeEntities"))
-                if (v.v("saveMode").isNotEmpty()) sb.append(" ").append(v.v("saveMode"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("saveMode").isNotEmpty()) {
-                if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty() && v.v("saveMode").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("structure save")
-                sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to"))
-                if (v.v("includeEntities").isNotEmpty()) sb.append(" ").append(v.v("includeEntities"))
-                sb.append(" " + v.v("saveMode"))
-                return@CommandSpec sb.toString()
-            }
-            if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("structure save")
-            sb.append(" ").append(v.v("name") + " " + v.v("from") + " " + v.v("to"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "structure load",
-            description = "把保存过的结构加载到指定位置",
-            category = "世界与方块",
-            aliases = listOf("结构 加载"),
-            params = listOf(
-                CommandParam(
-                    key = "name",
-                    label = "结构名"
                 ),
                 CommandParam(
                     key = "x",
                     label = "X",
+                    required = false,
                     defaultValue = "~"
                 ),
                 CommandParam(
                     key = "y",
                     label = "Y",
+                    required = false,
                     defaultValue = "~"
                 ),
                 CommandParam(
                     key = "z",
                     label = "Z",
+                    required = false,
                     defaultValue = "~"
                 ),
                 CommandParam(
@@ -3018,7 +2653,9 @@ object CommandLibrary {
                     type = ParamType.CHOICE,
                     required = false,
                     defaultValue = "0_degrees",
-                    choices = listOf("0_degrees", "90_degrees", "180_degrees", "270_degrees")
+                    choices = listOf("0_degrees", "90_degrees", "180_degrees", "270_degrees"),
+                    suggestions = listOf("0_degrees", "90_degrees", "180_degrees", "270_degrees"),
+                    suggestionLabels = listOf("0°", "90°", "180°", "270°")
                 ),
                 CommandParam(
                     key = "mirror",
@@ -3026,7 +2663,9 @@ object CommandLibrary {
                     type = ParamType.CHOICE,
                     required = false,
                     defaultValue = "none",
-                    choices = listOf("none", "x", "z", "xz")
+                    choices = listOf("none", "x", "z", "xz"),
+                    suggestions = listOf("none", "x", "z", "xz"),
+                    suggestionLabels = listOf("无", "X 轴", "Z 轴", "XZ 轴")
                 ),
                 CommandParam(
                     key = "animationMode",
@@ -3034,7 +2673,9 @@ object CommandLibrary {
                     type = ParamType.CHOICE,
                     required = false,
                     defaultValue = "block_by_block",
-                    choices = listOf("block_by_block", "layer_by_layer")
+                    choices = listOf("block_by_block", "layer_by_layer"),
+                    suggestions = listOf("block_by_block", "layer_by_layer"),
+                    suggestionLabels = listOf("逐方块", "逐层")
                 ),
                 CommandParam(
                     key = "animationSeconds",
@@ -3051,6 +2692,16 @@ object CommandLibrary {
                     defaultValue = "false"
                 ),
                 CommandParam(
+                    key = "saveMode",
+                    label = "保存到",
+                    type = ParamType.CHOICE,
+                    required = false,
+                    defaultValue = "memory",
+                    choices = listOf("memory", "disk"),
+                    suggestions = listOf("memory", "disk"),
+                    suggestionLabels = listOf("内存", "磁盘")
+                ),
+                CommandParam(
                     key = "includeBlocks",
                     label = "包含方块",
                     type = ParamType.BOOLEAN,
@@ -3059,42 +2710,54 @@ object CommandLibrary {
                 ),
             )
         ) { v ->
-            if (!(v.v("name").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("structure load")
-            sb.append(" ").append(v.v("name") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
-            if (v.v("rotation").isNotEmpty()) sb.append(" ").append(v.v("rotation"))
-            if (v.v("mirror").isNotEmpty()) sb.append(" ").append(v.v("mirror"))
-            if (v.v("animationMode").isNotEmpty()) sb.append(" ").append(v.v("animationMode"))
-            if (v.v("animationSeconds").isNotEmpty()) sb.append(" ").append(v.v("animationSeconds"))
-            if (v.v("includeEntities").isNotEmpty()) sb.append(" ").append(v.v("includeEntities"))
-            if (v.v("includeBlocks").isNotEmpty()) sb.append(" ").append(v.v("includeBlocks"))
+            if (v.vOr("action", "") == "delete") {
+                if (!(v.v("name").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("structure")
+                sb.append(" ").append("delete " + v.v("name"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "load") {
+                if (!(v.v("name").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("structure")
+                sb.append(" ").append("load " + v.v("name") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
+                if (v.v("rotation").isNotEmpty()) sb.append(" ").append(v.v("rotation"))
+                if (v.v("mirror").isNotEmpty()) sb.append(" ").append(v.v("mirror"))
+                if (v.v("animationMode").isNotEmpty()) sb.append(" ").append(v.v("animationMode"))
+                if (v.v("animationSeconds").isNotEmpty()) sb.append(" ").append(v.v("animationSeconds"))
+                if (v.v("includeEntities").isNotEmpty()) sb.append(" ").append(v.v("includeEntities"))
+                if (v.v("includeBlocks").isNotEmpty()) sb.append(" ").append(v.v("includeBlocks"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "save") {
+                if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("structure")
+                sb.append(" ").append("save " + v.v("name") + " " + v.v("from") + " " + v.v("to"))
+                if (v.v("includeEntities").isNotEmpty()) sb.append(" ").append(v.v("includeEntities"))
+                if (v.v("saveMode").isNotEmpty()) sb.append(" ").append(v.v("saveMode"))
+                if (v.v("includeBlocks").isNotEmpty()) sb.append(" ").append(v.v("includeBlocks"))
+                return@CommandSpec sb.toString()
+            }
+            if (!(v.v("name").isNotEmpty() && v.v("from").isNotEmpty() && v.v("to").isNotEmpty())) return@CommandSpec null
+            val sb = StringBuilder("structure")
+            sb.append(" ").append("save " + v.v("name") + " " + v.v("from") + " " + v.v("to"))
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
-            keyword = "structure delete",
-            description = "删除已保存的结构",
-            category = "世界与方块",
-            aliases = listOf("结构 删除"),
+            keyword = "dialogue",
+            description = "对话",
+            category = "玩家与游戏规则",
+            aliases = listOf("对话"),
             params = listOf(
                 CommandParam(
-                    key = "name",
-                    label = "结构名"
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "open",
+                    choices = listOf("open", "change"),
+                    suggestions = listOf("open", "change"),
+                    suggestionLabels = listOf("打开", "切换")
                 ),
-            )
-        ) { v ->
-            if (!(v.v("name").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("structure delete")
-            sb.append(" ").append(v.v("name"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "dialogue open",
-            description = "打开对话（NPC 剧情用）",
-            category = "玩家与游戏规则",
-            aliases = listOf("对话 打开"),
-            params = listOf(
                 CommandParam(
                     key = "npc",
                     label = "NPC",
@@ -3105,58 +2768,34 @@ object CommandLibrary {
                     key = "player",
                     label = "玩家",
                     type = ParamType.SELECTOR,
+                    required = false,
                     defaultValue = "@s"
                 ),
                 CommandParam(
                     key = "sceneTag",
                     label = "场景标签",
                     required = false,
-                    hint = "留空则用 NPC 自己的对话"
+                    hint = "留空 = 用 NPC 自带的对话"
                 ),
             )
         ) { v ->
+            if (v.vOr("action", "") == "change") {
+                if (!(v.v("npc").isNotEmpty() && v.v("sceneTag").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("dialogue")
+                sb.append(" ").append("change " + v.v("npc") + " " + v.v("sceneTag"))
+                if (v.v("player").isNotEmpty()) sb.append(" ").append(v.v("player"))
+                return@CommandSpec sb.toString()
+            }
             if (!(v.v("npc").isNotEmpty() && v.v("player").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("dialogue open")
-            sb.append(" ").append(v.v("npc") + " " + v.v("player"))
+            val sb = StringBuilder("dialogue")
+            sb.append(" ").append("open " + v.v("npc") + " " + v.v("player"))
             if (v.v("sceneTag").isNotEmpty()) sb.append(" ").append(v.v("sceneTag"))
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
-            keyword = "dialogue change",
-            description = "切换某个 NPC 的对话场景",
-            category = "玩家与游戏规则",
-            aliases = listOf("对话 切换"),
-            params = listOf(
-                CommandParam(
-                    key = "npc",
-                    label = "NPC",
-                    type = ParamType.SELECTOR,
-                    defaultValue = "@e[type=npc]"
-                ),
-                CommandParam(
-                    key = "sceneTag",
-                    label = "场景标签"
-                ),
-                CommandParam(
-                    key = "player",
-                    label = "玩家",
-                    type = ParamType.SELECTOR,
-                    required = false,
-                    defaultValue = "@s"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("npc").isNotEmpty() && v.v("sceneTag").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("dialogue change")
-            sb.append(" ").append(v.v("npc") + " " + v.v("sceneTag"))
-            if (v.v("player").isNotEmpty()) sb.append(" ").append(v.v("player"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
             keyword = "reload",
-            description = "重新加载行为包与函数（改完数据包不用重启）",
+            description = "重载",
             category = "玩家与游戏规则",
             aliases = listOf("重载"),
             params = emptyList()
@@ -3167,7 +2806,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "function",
-            description = "运行函数文件里的一组命令",
+            description = "执行函数",
             category = "玩家与游戏规则",
             aliases = listOf("函数"),
             params = listOf(
@@ -3185,213 +2824,29 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "schedule on_area_loaded add",
-            description = "区域加载时延后执行函数",
+            keyword = "schedule",
+            description = "计划任务",
             category = "玩家与游戏规则",
-            aliases = listOf("计划任务 区域加载"),
+            aliases = listOf("计划任务", "定时"),
             params = listOf(
                 CommandParam(
-                    key = "circle",
-                    label = "区域",
-                    hint = "如 circle 0 0 0 20"
+                    key = "branch",
+                    label = "类别",
+                    type = ParamType.CHOICE,
+                    defaultValue = "delay",
+                    choices = listOf("delay", "on_area_loaded"),
+                    suggestions = listOf("delay", "on_area_loaded"),
+                    suggestionLabels = listOf("延迟", "区域加载")
                 ),
                 CommandParam(
-                    key = "name",
-                    label = "函数路径"
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "add",
+                    choices = listOf("add", "clear"),
+                    suggestions = listOf("add", "clear"),
+                    suggestionLabels = listOf("添加", "清除")
                 ),
-            )
-        ) { v ->
-            if (!(v.v("circle").isNotEmpty() && v.v("name").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("schedule on_area_loaded add")
-            sb.append(" ").append(v.v("circle") + " " + v.v("name"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest run",
-            description = "运行游戏内测试（开发者用）",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试"),
-            params = listOf(
-                CommandParam(
-                    key = "testName",
-                    label = "测试名"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("testName").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("gametest run")
-            sb.append(" ").append(v.v("testName"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest runthis",
-            description = "运行距离最近的测试",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试 最近"),
-            params = listOf(
-                CommandParam(
-                    key = "testName",
-                    label = "测试名",
-                    required = false
-                ),
-            )
-        ) { v ->
-            if (v.v("testName").isNotEmpty()) {
-                if (!(v.v("testName").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("gametest runthis")
-                sb.append(" ").append(v.v("testName"))
-                return@CommandSpec sb.toString()
-            }
-            val sb = StringBuilder("gametest runthis")
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest runthese",
-            description = "运行一定范围内的所有测试",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试 范围内"),
-            params = listOf(
-                CommandParam(
-                    key = "radius",
-                    label = "半径",
-                    type = ParamType.NUMBER,
-                    required = false,
-                    defaultValue = "10"
-                ),
-            )
-        ) { v ->
-            val sb = StringBuilder("gametest runthese")
-            if (v.v("radius").isNotEmpty()) sb.append(" ").append(v.v("radius"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest runset",
-            description = "运行一整个测试类",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试 测试类"),
-            params = listOf(
-                CommandParam(
-                    key = "tag",
-                    label = "测试类标签",
-                    required = false,
-                    hint = "留空 = 全部"
-                ),
-            )
-        ) { v ->
-            val sb = StringBuilder("gametest runset")
-            if (v.v("tag").isNotEmpty()) sb.append(" ").append(v.v("tag"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest runsetuntilfail",
-            description = "运行测试类，遇到第一个失败就停",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试 失败即停"),
-            params = listOf(
-                CommandParam(
-                    key = "tag",
-                    label = "测试类标签",
-                    required = false
-                ),
-            )
-        ) { v ->
-            val sb = StringBuilder("gametest runsetuntilfail")
-            if (v.v("tag").isNotEmpty()) sb.append(" ").append(v.v("tag"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest clearall",
-            description = "清理测试区域",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试 清理"),
-            params = listOf(
-                CommandParam(
-                    key = "radius",
-                    label = "半径",
-                    type = ParamType.NUMBER,
-                    required = false,
-                    defaultValue = "10"
-                ),
-            )
-        ) { v ->
-            val sb = StringBuilder("gametest clearall")
-            if (v.v("radius").isNotEmpty()) sb.append(" ").append(v.v("radius"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest create",
-            description = "在指定位置创建测试结构",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试 创建"),
-            params = listOf(
-                CommandParam(
-                    key = "name",
-                    label = "测试名"
-                ),
-                CommandParam(
-                    key = "x",
-                    label = "X",
-                    required = false,
-                    defaultValue = "~"
-                ),
-                CommandParam(
-                    key = "y",
-                    label = "Y",
-                    required = false,
-                    defaultValue = "~"
-                ),
-                CommandParam(
-                    key = "z",
-                    label = "Z",
-                    required = false,
-                    defaultValue = "~"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("name").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("gametest create")
-            sb.append(" ").append(v.v("name"))
-            if (v.v("x").isNotEmpty()) sb.append(" ").append(v.v("x"))
-            if (v.v("y").isNotEmpty()) sb.append(" ").append(v.v("y"))
-            if (v.v("z").isNotEmpty()) sb.append(" ").append(v.v("z"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest pos",
-            description = "定位测试结构的位置",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试 定位"),
-            params = emptyList()
-        ) { v ->
-            val sb = StringBuilder("gametest pos")
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "gametest stopall",
-            description = "停止所有正在运行的测试",
-            category = "玩家与游戏规则",
-            aliases = listOf("游戏测试 停止全部"),
-            params = emptyList()
-        ) { v ->
-            val sb = StringBuilder("gametest stopall")
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "schedule delay add",
-            description = "延迟若干刻之后执行函数",
-            category = "玩家与游戏规则",
-            aliases = listOf("计划任务 延迟"),
-            params = listOf(
                 CommandParam(
                     key = "name",
                     label = "函数路径",
@@ -3399,8 +2854,9 @@ object CommandLibrary {
                 ),
                 CommandParam(
                     key = "delay",
-                    label = "延迟（刻）",
+                    label = "延迟刻数",
                     type = ParamType.NUMBER,
+                    required = false,
                     defaultValue = "20",
                     hint = "20 刻 = 1 秒"
                 ),
@@ -3410,78 +2866,31 @@ object CommandLibrary {
                     type = ParamType.CHOICE,
                     required = false,
                     defaultValue = "replace",
-                    choices = listOf("replace", "append")
+                    choices = listOf("replace", "append"),
+                    suggestions = listOf("replace", "append"),
+                    suggestionLabels = listOf("替换", "追加")
                 ),
-            )
-        ) { v ->
-            if (!(v.v("name").isNotEmpty() && v.v("delay").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("schedule delay add")
-            sb.append(" ").append(v.v("name") + " " + v.v("delay"))
-            if (v.v("mode").isNotEmpty()) sb.append(" ").append(v.v("mode"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "schedule delay clear",
-            description = "取消延迟执行的函数",
-            category = "玩家与游戏规则",
-            aliases = listOf("计划任务 取消延迟"),
-            params = listOf(
                 CommandParam(
-                    key = "name",
-                    label = "函数路径",
-                    defaultValue = "mypack:start"
+                    key = "circle",
+                    label = "区域",
+                    required = false,
+                    defaultValue = "0 0 0 20",
+                    hint = "圆心三坐标 + 半径"
                 ),
-            )
-        ) { v ->
-            if (!(v.v("name").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("schedule delay clear")
-            sb.append(" ").append(v.v("name"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "schedule clear",
-            description = "清除某个函数的全部计划任务",
-            category = "玩家与游戏规则",
-            aliases = listOf("计划任务 清除"),
-            params = listOf(
-                CommandParam(
-                    key = "name",
-                    label = "函数路径",
-                    defaultValue = "mypack:start"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("name").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("schedule clear")
-            sb.append(" ").append(v.v("name"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "schedule on_area_loaded clear",
-            description = "取消区域加载时的计划任务",
-            category = "玩家与游戏规则",
-            aliases = listOf("计划任务 取消区域加载"),
-            params = listOf(
                 CommandParam(
                     key = "kind",
-                    label = "按什么取消",
+                    label = "清除对象",
                     type = ParamType.CHOICE,
+                    required = false,
                     defaultValue = "function",
-                    choices = listOf("function", "tickingarea")
-                ),
-                CommandParam(
-                    key = "name",
-                    label = "函数路径 / 区域名",
-                    defaultValue = "mypack:start"
+                    choices = listOf("function", "tickingarea"),
+                    suggestions = listOf("function", "tickingarea"),
+                    suggestionLabels = listOf("函数", "常加载区域")
                 ),
                 CommandParam(
                     key = "chunkX",
                     label = "区块 X",
-                    required = false,
-                    hint = "tickingarea 时可指定区块"
+                    required = false
                 ),
                 CommandParam(
                     key = "chunkZ",
@@ -3490,26 +2899,47 @@ object CommandLibrary {
                 ),
             )
         ) { v ->
-            if (v.vOr("kind", "") == "tickingarea") {
+            if (v.vOr("branch", "") == "delay" && v.vOr("action", "") == "clear") {
                 if (!(v.v("name").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("schedule on_area_loaded clear")
-                sb.append(" ").append("tickingarea " + v.v("name"))
+                val sb = StringBuilder("schedule")
+                sb.append(" ").append("delay clear " + v.v("name"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "delay" && v.vOr("action", "") == "add") {
+                if (!(v.v("name").isNotEmpty() && v.v("delay").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("schedule")
+                sb.append(" ").append("delay add " + v.v("name") + " " + v.v("delay"))
+                if (v.v("mode").isNotEmpty()) sb.append(" ").append(v.v("mode"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("branch", "") == "on_area_loaded" && v.vOr("action", "") == "clear" && v.vOr("kind", "") == "tickingarea") {
+                if (!(v.v("name").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("schedule")
+                sb.append(" ").append("on_area_loaded clear tickingarea " + v.v("name"))
                 if (v.v("chunkX").isNotEmpty()) sb.append(" ").append(v.v("chunkX"))
                 if (v.v("chunkZ").isNotEmpty()) sb.append(" ").append(v.v("chunkZ"))
                 return@CommandSpec sb.toString()
             }
-            if (v.v("name").isNotEmpty()) {
+            if (v.vOr("branch", "") == "on_area_loaded" && v.vOr("action", "") == "clear") {
                 if (!(v.v("name").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("schedule on_area_loaded clear")
-                sb.append(" ").append("function " + v.v("name"))
+                val sb = StringBuilder("schedule")
+                sb.append(" ").append("on_area_loaded clear function " + v.v("name"))
                 return@CommandSpec sb.toString()
             }
-            return@CommandSpec null
+            if (v.vOr("branch", "") == "on_area_loaded" && v.vOr("action", "") == "add") {
+                if (!(v.v("circle").isNotEmpty() && v.v("name").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("schedule")
+                sb.append(" ").append("on_area_loaded add circle " + v.v("circle") + " " + v.v("name"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("schedule")
+            sb.append(" ").append("delay add mypack:start 20")
+            return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "help",
-            description = "查看命令用法或列出全部命令",
+            description = "命令帮助",
             category = "文本显示",
             aliases = listOf("帮助", "命令帮助"),
             params = listOf(
@@ -3541,7 +2971,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "ability",
-            description = "授予或撤销玩家能力（飞行、隐身、世界建造者等）",
+            description = "玩家能力",
             category = "玩家与游戏规则",
             aliases = listOf("玩家能力", "飞行隐身"),
             params = listOf(
@@ -3576,7 +3006,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "allowlist",
-            description = "管理服务器白名单（allowlist 是基岩版的写法）",
+            description = "白名单",
             category = "玩家与游戏规则",
             aliases = listOf("服务器白名单", "允许名单"),
             params = listOf(
@@ -3616,7 +3046,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "aimassist",
-            description = "设置或清除玩家的瞄准辅助（基岩版特有的辅助瞄准）",
+            description = "瞄准辅助",
             category = "玩家与游戏规则",
             aliases = listOf("瞄准辅助"),
             params = listOf(
@@ -3678,7 +3108,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "daylock",
-            description = "锁定或解锁永昼",
+            description = "永昼锁定",
             category = "世界与方块",
             aliases = listOf("锁定昼夜", "永昼"),
             params = listOf(
@@ -3697,43 +3127,8 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "changesetting",
-            description = "在专用服务器运行时修改设置",
-            category = "玩家与游戏规则",
-            aliases = listOf("服务器设置"),
-            params = listOf(
-                CommandParam(
-                    key = "setting",
-                    label = "设置项",
-                    type = ParamType.CHOICE,
-                    defaultValue = "allow-cheats",
-                    choices = listOf("allow-cheats", "difficulty")
-                ),
-                CommandParam(
-                    key = "value",
-                    label = "值",
-                    defaultValue = "true",
-                    hint = "allow-cheats 用 true/false；difficulty 用 peaceful/easy/normal/hard"
-                ),
-            )
-        ) { v ->
-            if (v.vOr("setting", "") == "allow-cheats") {
-                val sb = StringBuilder("changesetting")
-                sb.append(" ").append("allow-cheats " + v.vOr("value", "true"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("value").isNotEmpty()) {
-                if (!(v.v("value").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("changesetting")
-                sb.append(" ").append("difficulty " + v.v("value"))
-                return@CommandSpec sb.toString()
-            }
-            return@CommandSpec null
-        },
-
-        CommandSpec(
             keyword = "clearspawnpoint",
-            description = "清除玩家的个人出生点",
+            description = "清除出生点",
             category = "世界与方块",
             aliases = listOf("清除出生点"),
             params = listOf(
@@ -3753,7 +3148,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "wsserver",
-            description = "连接 WebSocket 服务器（教育版/脚本调试用）",
+            description = "WebSocket 服务器",
             category = "玩家与游戏规则",
             aliases = listOf("连接 WebSocket"),
             params = listOf(
@@ -3773,7 +3168,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "controlscheme",
-            description = "切换创作者相机的控制方案",
+            description = "相机控制方案",
             category = "玩家与游戏规则",
             aliases = listOf("控制方案"),
             params = listOf(
@@ -3806,33 +3201,8 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "dedicatedwsserver",
-            description = "连接专用服务器的 WebSocket 地址",
-            category = "玩家与游戏规则",
-            aliases = listOf("专用服务器连接"),
-            params = listOf(
-                CommandParam(
-                    key = "address",
-                    label = "服务器地址",
-                    defaultValue = "localhost"
-                ),
-                CommandParam(
-                    key = "port",
-                    label = "端口",
-                    type = ParamType.NUMBER,
-                    defaultValue = "19131"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("address").isNotEmpty() && v.v("port").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("dedicatedwsserver")
-            sb.append(" ").append(v.v("address") + " " + v.v("port"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
             keyword = "op",
-            description = "把玩家设为管理员",
+            description = "设为管理员",
             category = "玩家与游戏规则",
             aliases = listOf("授予管理员", "给OP"),
             params = listOf(
@@ -3852,7 +3222,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "deop",
-            description = "撤销玩家的管理员身份",
+            description = "撤销管理员",
             category = "玩家与游戏规则",
             aliases = listOf("撤销管理员", "取消OP"),
             params = listOf(
@@ -3871,10 +3241,10 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "permission",
-            description = "查看或重载服务器权限列表（ops 是别名）",
+            keyword = "permissions",
+            description = "服务器权限",
             category = "玩家与游戏规则",
-            aliases = listOf("权限重载"),
+            aliases = listOf("权限", "服务器权限"),
             params = listOf(
                 CommandParam(
                     key = "mode",
@@ -3899,18 +3269,18 @@ object CommandLibrary {
             )
         ) { v ->
             if (v.vOr("mode", "") == "list") {
-                val sb = StringBuilder("permission")
+                val sb = StringBuilder("permissions")
                 sb.append(" ").append("list")
                 return@CommandSpec sb.toString()
             }
             if (v.vOr("mode", "") == "reload") {
-                val sb = StringBuilder("permission")
+                val sb = StringBuilder("permissions")
                 sb.append(" ").append("reload")
                 return@CommandSpec sb.toString()
             }
             if (v.v("player").isNotEmpty()) {
                 if (!(v.v("player").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("permission")
+                val sb = StringBuilder("permissions")
                 sb.append(" ").append("set " + v.v("player"))
                 if (v.v("level").isNotEmpty()) sb.append(" ").append(v.v("level"))
                 return@CommandSpec sb.toString()
@@ -3919,43 +3289,8 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "editor-allowlist",
-            description = "管理 Minecraft Editor 服务器的白名单",
-            category = "玩家与游戏规则",
-            aliases = listOf("编辑器白名单"),
-            params = listOf(
-                CommandParam(
-                    key = "mode",
-                    label = "操作",
-                    type = ParamType.CHOICE,
-                    defaultValue = "list",
-                    choices = listOf("add", "remove", "list")
-                ),
-                CommandParam(
-                    key = "name",
-                    label = "玩家名",
-                    required = false,
-                    hint = "add / remove 时填"
-                ),
-            )
-        ) { v ->
-            if (v.vOr("mode", "") == "list") {
-                val sb = StringBuilder("editor-allowlist")
-                sb.append(" ").append("list")
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("name").isNotEmpty()) {
-                if (!(v.v("mode").isNotEmpty() && v.v("name").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("editor-allowlist")
-                sb.append(" ").append(v.v("mode") + " " + v.v("name"))
-                return@CommandSpec sb.toString()
-            }
-            return@CommandSpec null
-        },
-
-        CommandSpec(
             keyword = "enchant",
-            description = "给玩家手持的物品附魔（不消耗经验）",
+            description = "附魔",
             category = "物品",
             aliases = listOf("附魔", "给手持物品附魔"),
             params = listOf(
@@ -3989,7 +3324,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "event",
-            description = "对实体触发一个行为包事件",
+            description = "实体事件",
             category = "实体与效果",
             aliases = listOf("实体事件"),
             params = listOf(
@@ -4015,7 +3350,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "gametips",
-            description = "开关本机的游戏提示",
+            description = "游戏提示",
             category = "玩家与游戏规则",
             aliases = listOf("游戏提示"),
             params = listOf(
@@ -4036,7 +3371,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "hud",
-            description = "显示或隐藏某个 HUD 元素",
+            description = "HUD 元素",
             category = "玩家与游戏规则",
             aliases = listOf("界面元素", "HUD"),
             params = listOf(
@@ -4070,7 +3405,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "immutableworld",
-            description = "锁定世界，禁止玩家破坏或放置方块",
+            description = "锁定世界",
             category = "世界与方块",
             aliases = listOf("世界不可变", "锁世界"),
             params = listOf(
@@ -4090,7 +3425,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "kick",
-            description = "把玩家踢出服务器",
+            description = "踢出玩家",
             category = "玩家与游戏规则",
             aliases = listOf("踢出玩家", "踢人"),
             params = listOf(
@@ -4118,7 +3453,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "list",
-            description = "列出服务器上在线的玩家",
+            description = "在线玩家",
             category = "玩家与游戏规则",
             aliases = listOf("玩家列表", "在线玩家"),
             params = emptyList()
@@ -4129,7 +3464,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "loot",
-            description = "把战利品表的内容给玩家 / 塞进容器 / 掉到地上",
+            description = "战利品",
             category = "物品",
             aliases = listOf("战利品", "掉落物品"),
             params = listOf(
@@ -4229,7 +3564,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "mobevent",
-            description = "启用或禁用指定的生物事件",
+            description = "生物事件",
             category = "实体与效果",
             aliases = listOf("生物事件"),
             params = listOf(
@@ -4256,52 +3591,8 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "msg",
-            description = "给指定玩家发私聊消息（tell / w 是别名）",
-            category = "文本显示",
-            aliases = listOf("私聊", "发消息"),
-            params = listOf(
-                CommandParam(
-                    key = "target",
-                    label = "目标",
-                    type = ParamType.SELECTOR,
-                    defaultValue = "@a"
-                ),
-                CommandParam(
-                    key = "message",
-                    label = "消息内容",
-                    type = ParamType.LONG_TEXT
-                ),
-            )
-        ) { v ->
-            if (!(v.v("target").isNotEmpty() && v.v("message").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("msg")
-            sb.append(" ").append(v.v("target") + " " + v.v("message"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "party",
-            description = "向当前队伍聊天频道发一条消息",
-            category = "文本显示",
-            aliases = listOf("队伍聊天"),
-            params = listOf(
-                CommandParam(
-                    key = "message",
-                    label = "消息内容",
-                    type = ParamType.LONG_TEXT
-                ),
-            )
-        ) { v ->
-            if (!(v.v("message").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("party")
-            sb.append(" ").append(v.v("message"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
             keyword = "place",
-            description = "在指定位置放置地物、拼图或结构",
+            description = "放置地物",
             category = "世界与方块",
             aliases = listOf("放置结构", "放地物"),
             params = listOf(
@@ -4381,7 +3672,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "playanimation",
-            description = "让实体播放一次动画（行为包定义过的）",
+            description = "播放动画",
             category = "实体与效果",
             aliases = listOf("播放动画"),
             params = listOf(
@@ -4431,30 +3722,10 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "project",
-            description = "Minecraft Editor 的项目工具",
-            category = "玩家与游戏规则",
-            aliases = listOf("编辑器项目"),
-            params = listOf(
-                CommandParam(
-                    key = "exportType",
-                    label = "导出类型",
-                    defaultValue = "minecraft:project",
-                    hint = "ExportTypes 枚举"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("exportType").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("project")
-            sb.append(" ").append("export " + v.v("exportType"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "recipe",
-            description = "解锁或锁定玩家的配方",
+            keyword = "recipes",
+            description = "配方",
             category = "物品",
-            aliases = listOf("配方", "解锁配方"),
+            aliases = listOf("配方"),
             params = listOf(
                 CommandParam(
                     key = "mode",
@@ -4480,19 +3751,19 @@ object CommandLibrary {
         ) { v ->
             if (v.v("recipe").isNotEmpty()) {
                 if (!(v.v("mode").isNotEmpty() && v.v("player").isNotEmpty() && v.v("recipe").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("recipe")
+                val sb = StringBuilder("recipes")
                 sb.append(" ").append(v.v("mode") + " " + v.v("player") + " " + v.v("recipe"))
                 return@CommandSpec sb.toString()
             }
             if (!(v.v("mode").isNotEmpty() && v.v("player").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("recipe")
+            val sb = StringBuilder("recipes")
             sb.append(" ").append(v.v("mode") + " " + v.v("player") + " \"*\"")
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "reloadconfig",
-            description = "重新加载变量、权限等配置文件",
+            description = "重载配置",
             category = "玩家与游戏规则",
             aliases = listOf("重载配置"),
             params = emptyList()
@@ -4502,19 +3773,8 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "reloadpacketlimitconfig",
-            description = "重新加载 packetlimitconfig.json",
-            category = "玩家与游戏规则",
-            aliases = listOf("重载包限制配置"),
-            params = emptyList()
-        ) { v ->
-            val sb = StringBuilder("reloadpacketlimitconfig")
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
             keyword = "save",
-            description = "准备备份、查询备份状态或恢复存档",
+            description = "存档备份",
             category = "世界与方块",
             aliases = listOf("存档备份"),
             params = listOf(
@@ -4538,60 +3798,8 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "script",
-            description = "GameTest 框架的脚本调试工具",
-            category = "玩家与游戏规则",
-            aliases = listOf("脚本调试"),
-            params = listOf(
-                CommandParam(
-                    key = "group",
-                    label = "类别",
-                    type = ParamType.CHOICE,
-                    defaultValue = "debugger",
-                    choices = listOf("debugger", "profiler", "watchdog")
-                ),
-                CommandParam(
-                    key = "action",
-                    label = "操作",
-                    defaultValue = "close",
-                    hint = "debugger: close/connect/listen；profiler: start/stop；watchdog: exportstats"
-                ),
-                CommandParam(
-                    key = "host",
-                    label = "主机",
-                    required = false
-                ),
-                CommandParam(
-                    key = "port",
-                    label = "端口",
-                    type = ParamType.NUMBER,
-                    required = false
-                ),
-            )
-        ) { v ->
-            if (v.vOr("group", "") == "debugger") {
-                val sb = StringBuilder("script")
-                sb.append(" ").append("debugger " + v.vOr("action", "close"))
-                if (v.v("host").isNotEmpty()) sb.append(" ").append(v.v("host"))
-                if (v.v("port").isNotEmpty()) sb.append(" ").append(v.v("port"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.vOr("group", "") == "profiler") {
-                val sb = StringBuilder("script")
-                sb.append(" ").append("profiler " + v.vOr("action", "start"))
-                return@CommandSpec sb.toString()
-            }
-            if (v.vOr("group", "") == "watchdog") {
-                val sb = StringBuilder("script")
-                sb.append(" ").append("watchdog exportstats")
-                return@CommandSpec sb.toString()
-            }
-            return@CommandSpec null
-        },
-
-        CommandSpec(
             keyword = "scriptevent",
-            description = "用一个 ID 和消息触发脚本事件",
+            description = "脚本事件",
             category = "玩家与游戏规则",
             aliases = listOf("脚本事件"),
             params = listOf(
@@ -4617,56 +3825,8 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "sendshowstoreoffer",
-            description = "请求向玩家显示商店优惠",
-            category = "玩家与游戏规则",
-            aliases = listOf("商店优惠"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家",
-                    type = ParamType.SELECTOR,
-                    defaultValue = "@s"
-                ),
-                CommandParam(
-                    key = "mode",
-                    label = "方式",
-                    type = ParamType.CHOICE,
-                    defaultValue = "server",
-                    choices = listOf("server", "offer")
-                ),
-                CommandParam(
-                    key = "redirectType",
-                    label = "跳转类型",
-                    required = false,
-                    hint = "offer 时填，RedirectLocation 枚举"
-                ),
-                CommandParam(
-                    key = "offerId",
-                    label = "优惠 ID",
-                    required = false,
-                    hint = "offer 时填"
-                ),
-            )
-        ) { v ->
-            if (v.vOr("mode", "") == "server") {
-                if (!(v.v("player").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("sendshowstoreoffer")
-                sb.append(" ").append(v.v("player") + " server")
-                return@CommandSpec sb.toString()
-            }
-            if (v.v("offerId").isNotEmpty()) {
-                if (!(v.v("player").isNotEmpty() && v.v("redirectType").isNotEmpty() && v.v("offerId").isNotEmpty())) return@CommandSpec null
-                val sb = StringBuilder("sendshowstoreoffer")
-                sb.append(" ").append(v.v("player") + " " + v.v("redirectType") + " " + v.v("offerId"))
-                return@CommandSpec sb.toString()
-            }
-            return@CommandSpec null
-        },
-
-        CommandSpec(
-            keyword = "set_movement_authority",
-            description = "设置玩家移动由客户端还是服务器校验",
+            keyword = "setmovementauthority",
+            description = "移动校验",
             category = "玩家与游戏规则",
             aliases = listOf("移动校验"),
             params = listOf(
@@ -4680,14 +3840,14 @@ object CommandLibrary {
             )
         ) { v ->
             if (!(v.v("authority").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("set_movement_authority")
+            val sb = StringBuilder("setmovementauthority")
             sb.append(" ").append(v.v("authority"))
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "setmaxplayers",
-            description = "设置服务器允许加入的最大玩家数",
+            description = "最大玩家数",
             category = "玩家与游戏规则",
             aliases = listOf("最大玩家数"),
             params = listOf(
@@ -4707,7 +3867,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "spawnpoint",
-            description = "设置玩家的个人出生点（重生点）",
+            description = "个人出生点",
             category = "世界与方块",
             aliases = listOf("个人出生点", "设置重生点"),
             params = listOf(
@@ -4773,7 +3933,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "testforblock",
-            description = "检测指定位置是不是某个方块（旧式写法，建议改用 execute if block）",
+            description = "检测方块",
             category = "世界与方块",
             aliases = listOf("检测方块"),
             params = listOf(
@@ -4815,7 +3975,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "testforblocks",
-            description = "检测两个区域的方块是否相同（旧式写法）",
+            description = "检测区域",
             category = "世界与方块",
             aliases = listOf("检测区域方块"),
             params = listOf(
@@ -4883,7 +4043,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "toggledownfall",
-            description = "在晴天与下雨之间切换",
+            description = "切换天气",
             category = "世界与方块",
             aliases = listOf("切换天气"),
             params = emptyList()
@@ -4893,10 +4053,10 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "transfer",
-            description = "把玩家转移到另一台服务器",
+            keyword = "transferserver",
+            description = "转移服务器",
             category = "玩家与游戏规则",
-            aliases = listOf("转移服务器"),
+            aliases = listOf("转服", "转移服务器"),
             params = listOf(
                 CommandParam(
                     key = "player",
@@ -4918,14 +4078,14 @@ object CommandLibrary {
             )
         ) { v ->
             if (!(v.v("player").isNotEmpty() && v.v("server").isNotEmpty() && v.v("port").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("transfer")
-            sb.append(" ").append(v.v("player") + " " + v.v("server") + " " + v.v("port"))
+            val sb = StringBuilder("transferserver")
+            sb.append("transfer " + v.v("player") + " " + v.v("server") + " " + v.v("port"))
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "worldbuilder",
-            description = "切换世界建造者模式（可编辑受限方块）",
+            description = "世界建造者",
             category = "世界与方块",
             aliases = listOf("世界建造者", "编辑受限方块"),
             params = emptyList()
@@ -4936,7 +4096,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "blockdata",
-            description = "修改方块的数据标签",
+            description = "方块数据",
             category = "世界与方块",
             aliases = listOf("方块数据", "方块 NBT"),
             params = listOf(
@@ -4971,7 +4131,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "entitydata",
-            description = "修改实体的数据标签",
+            description = "实体数据",
             category = "实体与效果",
             aliases = listOf("实体数据", "实体 NBT"),
             params = listOf(
@@ -4997,7 +4157,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "gettopsolidblock",
-            description = "会获得特定位置下方的顶部非空气方块的位置",
+            description = "顶部实心方块",
             category = "世界与方块",
             aliases = listOf("查询顶部方块", "顶部方块"),
             params = listOf(
@@ -5026,7 +4186,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "defaultgamemode",
-            description = "设置默认的游戏模式",
+            description = "默认游戏模式",
             category = "玩家与游戏规则",
             aliases = listOf("默认游戏模式", "默认模式"),
             params = listOf(
@@ -5047,7 +4207,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "globalpause",
-            description = "设置或取得所有玩家的全游戏暂停状态",
+            description = "全局暂停",
             category = "世界与方块",
             aliases = listOf("全局暂停"),
             params = listOf(
@@ -5069,7 +4229,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "getspawnpoint",
-            description = "获取特定玩家的生成位置",
+            description = "获取出生点",
             category = "玩家与游戏规则",
             aliases = listOf("查询出生点"),
             params = listOf(
@@ -5089,7 +4249,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "position",
-            description = "打开/关闭玩家的坐标",
+            description = "坐标开关",
             category = "玩家与游戏规则",
             aliases = listOf("坐标显示", "开关坐标"),
             params = emptyList()
@@ -5100,7 +4260,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "closechat",
-            description = "会关闭本地玩家打开状态下的聊天窗口",
+            description = "关闭聊天",
             category = "文本显示",
             aliases = listOf("关闭聊天窗口", "关闭聊天"),
             params = emptyList()
@@ -5111,7 +4271,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "getlocalplayername",
-            description = "返回本地玩家名称",
+            description = "本地玩家名",
             category = "文本显示",
             aliases = listOf("本地玩家名"),
             params = emptyList()
@@ -5122,7 +4282,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "getchunks",
-            description = "获取已加载的区块列表",
+            description = "已加载区块",
             category = "世界与方块",
             aliases = listOf("区块列表", "已加载区块"),
             params = emptyList()
@@ -5133,7 +4293,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "itemswithtag",
-            description = "列出具有给定标记的所有项目",
+            description = "带标签物品",
             category = "物品",
             aliases = listOf("带标签的物品"),
             params = listOf(
@@ -5152,7 +4312,7 @@ object CommandLibrary {
 
         CommandSpec(
             keyword = "tagsfromitem",
-            description = "列出与给定项目关联的所有标记",
+            description = "物品标签",
             category = "物品",
             aliases = listOf("物品上的标签"),
             params = listOf(
@@ -5171,14 +4331,24 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "bossbar add",
-            description = "创建和修改 Boss 条",
+            keyword = "bossbar",
+            description = "Boss 血条",
             category = "文本显示",
-            aliases = listOf("Boss 血条", "创建血条"),
+            aliases = listOf("Boss 血条", "血条"),
             params = listOf(
+                CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "add",
+                    choices = listOf("add", "set", "remove", "list"),
+                    suggestions = listOf("add", "set", "remove", "list"),
+                    suggestionLabels = listOf("创建", "修改", "删除", "列表")
+                ),
                 CommandParam(
                     key = "id",
                     label = "血条 ID",
+                    required = false,
                     defaultValue = "mybar",
                     hint = "自定义标识，后面 set / remove 要用同一个"
                 ),
@@ -5186,81 +4356,59 @@ object CommandLibrary {
                     key = "name",
                     label = "显示名",
                     type = ParamType.LONG_TEXT,
+                    required = false,
                     defaultValue = "{\"text\":\"Boss\"}",
                     hint = "JSON 文本，如 {\"text\":\"末影龙\"}；带空格时自己加双引号"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("id").isNotEmpty() && v.v("name").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("bossbar add")
-            sb.append(" ").append(v.v("id") + " " + v.v("name"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "bossbar set",
-            description = "修改 Boss 血条的属性",
-            category = "文本显示",
-            aliases = listOf("Boss 血条", "修改属性"),
-            params = listOf(
-                CommandParam(
-                    key = "id",
-                    label = "血条 ID",
-                    defaultValue = "mybar"
                 ),
                 CommandParam(
                     key = "property",
                     label = "属性",
                     type = ParamType.CHOICE,
-                    defaultValue = "name",
+                    required = false,
+                    defaultValue = "color",
                     choices = listOf("name", "color", "style", "value", "max", "visible", "players"),
-                    hint = "name = 显示名；color = red/blue/green/yellow/purple/white/pink；style = solid/segmented_6/segmented_10/segmented_12/segmented_20；value / max = 数字；visible = true/false；players = 选择器"
+                    suggestions = listOf("name", "color", "style", "value", "max", "visible", "players"),
+                    suggestionLabels = listOf("显示名", "颜色", "样式", "当前值", "上限", "可见", "可见玩家")
                 ),
                 CommandParam(
                     key = "value",
-                    label = "值"
+                    label = "值",
+                    required = false,
+                    hint = "color: red/blue/green/yellow/purple/white/pink；style: solid/segmented_6/segmented_10/segmented_12/segmented_20；value / max: 数字；visible: true/false；players: 选择器"
                 ),
             )
         ) { v ->
-            if (!(v.v("id").isNotEmpty() && v.v("property").isNotEmpty() && v.v("value").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("bossbar set")
-            sb.append(" ").append(v.v("id") + " " + v.v("property") + " " + v.v("value"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "bossbar remove",
-            description = "删除一条 Boss 血条",
-            category = "文本显示",
-            aliases = listOf("Boss 血条", "删除血条"),
-            params = listOf(
-                CommandParam(
-                    key = "id",
-                    label = "血条 ID",
-                    defaultValue = "mybar"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("id").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("bossbar remove")
-            sb.append(" ").append(v.v("id"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "bossbar list",
-            description = "列出所有 Boss 血条",
-            category = "文本显示",
-            aliases = listOf("Boss 血条", "列出血条"),
-            params = emptyList()
-        ) { v ->
-            val sb = StringBuilder("bossbar list")
+            if (v.vOr("action", "") == "list") {
+                val sb = StringBuilder("bossbar")
+                sb.append(" ").append("list")
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "remove") {
+                if (!(v.v("id").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("bossbar")
+                sb.append(" ").append("remove " + v.v("id"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "set") {
+                if (!(v.v("id").isNotEmpty() && v.v("property").isNotEmpty() && v.v("value").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("bossbar")
+                sb.append(" ").append("set " + v.v("id") + " " + v.v("property") + " " + v.v("value"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "add") {
+                if (!(v.v("id").isNotEmpty() && v.v("name").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("bossbar")
+                sb.append(" ").append("add " + v.v("id") + " " + v.v("name"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("bossbar")
+            sb.append(" ").append("list")
             return@CommandSpec sb.toString()
         },
 
         CommandSpec(
             keyword = "trigger",
-            description = "设置触发器以供激活",
+            description = "触发器",
             category = "计分板",
             aliases = listOf("触发器", "玩家自触发"),
             params = listOf(
@@ -5307,6 +4455,145 @@ object CommandLibrary {
             }
             val sb = StringBuilder("trigger")
             sb.append(" ").append("我的触发器")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "achievement",
+            description = "成就",
+            category = "玩家与游戏规则",
+            aliases = listOf("成就", "成就授予"),
+            params = listOf(
+                CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "give",
+                    choices = listOf("give", "take"),
+                    suggestions = listOf("give", "take"),
+                    suggestionLabels = listOf("授予", "删除")
+                ),
+                CommandParam(
+                    key = "player",
+                    label = "玩家",
+                    type = ParamType.SELECTOR,
+                    defaultValue = "@s"
+                ),
+                CommandParam(
+                    key = "name",
+                    label = "成就",
+                    defaultValue = "*"
+                ),
+            )
+        ) { v ->
+            if (v.v("action").isNotEmpty() && v.v("player").isNotEmpty() && v.v("name").isNotEmpty()) {
+                if (!(v.v("action").isNotEmpty() && v.v("player").isNotEmpty() && v.v("name").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("achievement")
+                sb.append(" ").append(v.v("action") + " " + v.v("player") + " " + v.v("name"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("achievement")
+            sb.append(" ").append("give @s *")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "world_age",
+            description = "世界年龄",
+            category = "世界与方块",
+            aliases = listOf("世界年龄"),
+            params = listOf(
+                CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "query",
+                    choices = listOf("set", "add", "query"),
+                    suggestions = listOf("set", "add", "query"),
+                    suggestionLabels = listOf("设置", "增加", "查询")
+                ),
+                CommandParam(
+                    key = "value",
+                    label = "数值",
+                    type = ParamType.NUMBER,
+                    required = false,
+                    defaultValue = "0"
+                ),
+            )
+        ) { v ->
+            if (v.vOr("action", "") == "query") {
+                val sb = StringBuilder("world_age")
+                sb.append(" ").append("query")
+                return@CommandSpec sb.toString()
+            }
+            if (v.v("value").isNotEmpty()) {
+                if (!(v.v("action").isNotEmpty() && v.v("value").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("world_age")
+                sb.append(" ").append(v.v("action") + " " + v.v("value"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("world_age")
+            sb.append(" ").append("query")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "spawnParticleEmitter",
+            description = "粒子发射器",
+            category = "特效与音效",
+            aliases = listOf("粒子发射器", "粒子源"),
+            params = listOf(
+                CommandParam(
+                    key = "player",
+                    label = "玩家",
+                    type = ParamType.SELECTOR,
+                    defaultValue = "@a"
+                ),
+                CommandParam(
+                    key = "effect",
+                    label = "效果",
+                    suggestions = Suggest.particles.map { it.id },
+                    suggestionLabels = Suggest.particles.map { it.name }
+                ),
+                CommandParam(
+                    key = "x",
+                    label = "X",
+                    required = false,
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "y",
+                    label = "Y",
+                    required = false,
+                    defaultValue = "~"
+                ),
+                CommandParam(
+                    key = "z",
+                    label = "Z",
+                    required = false,
+                    defaultValue = "~"
+                ),
+            )
+        ) { v ->
+            if (v.v("player").isNotEmpty() && v.v("effect").isNotEmpty()) {
+                if (!(v.v("player").isNotEmpty() && v.v("effect").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("spawnParticleEmitter")
+                sb.append(" ").append(v.v("player") + " " + v.v("effect") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("spawnParticleEmitter")
+            sb.append(" ").append("@a minecraft:water_drip_particle")
+            return@CommandSpec sb.toString()
+        },
+
+        CommandSpec(
+            keyword = "clearrealmevents",
+            description = "Realm 事件",
+            category = "世界与方块",
+            aliases = listOf("Realm 事件", "清除 Realm 事件"),
+            params = emptyList()
+        ) { v ->
+            val sb = StringBuilder("clearrealmevents")
             return@CommandSpec sb.toString()
         },
     )

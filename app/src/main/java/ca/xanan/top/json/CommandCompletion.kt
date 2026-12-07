@@ -533,7 +533,7 @@ object CommandCompletion {
         val currentText = currentToken?.text.orEmpty()
 
         // 普通候选替换**整个 token**（token 属于光标左侧，所以不会碰到右边的文本）。
-        val tokenStart = (currentToken?.start ?: input.length).coerceIn(0, cursor)
+        var tokenStart = (currentToken?.start ?: input.length).coerceIn(0, cursor)
         var tokenEnd = (currentToken?.end ?: input.length).coerceIn(tokenStart, cursor)
 
         // ⚠️ 选择器参数特殊处理：**已经打出的 `[` 不能被吃掉**。
@@ -541,11 +541,38 @@ object CommandCompletion {
         // 玩家打到 `/give @[]` 想换成 `@e` 时，token 是 `@[]`，如果照常替换整段，
         // 方括号会被一起删掉，补出来变成 `@e`（还得再打一次 `[`）。
         // 更糟的是成对插入时会出现 `@e[[]` 这种叠括号。
-        // 所以替换区间**停在第一个方括号之前**，方括号与里面的内容原样保留。
+        //
+        // ★★ 但**光标已经进到方括号里**时，规则完全不同 —— 这里踩过一次：
+        //    `/give @s[type=` 点 `player` 会变成 `/give player[type=`，
+        //    因为替换区间被截到 `[` 之前（正好是 `@s`），把选择器本体换掉了。
+        //    正确做法是只替换「当前这一段」：
+        //      * 光标在 `[` 里且里面还空着（`@[`）→ 仍然替换 `@` 本体（想换类型）；
+        //      * 光标在某一段里（`@s[type=zo` 或 `@s[a=1,tag=`）→ 只替换这一段，
+        //        并且**跳过 `=`**：补的是值就替换等号右侧，补的是键就替换键本身。
         if (spec.params.getOrNull(paramIndex)?.type == ParamType.SELECTOR) {
             val bracket = currentText.indexOfFirst { it == '[' || it == ']' }
             if (bracket >= 0) {
-                tokenEnd = (tokenStart + bracket).coerceIn(tokenStart, tokenEnd)
+                val caretInToken = (cursor - tokenStart).coerceIn(0, currentText.length)
+                // ⚠️ 末尾已经打上的 `]` 不算"里面写了东西"：`@[]` 是"括号打完了、
+                //    还没填"，这时点候选要换的是选择器类型（`@e[]`），不是填参数。
+                val inner = currentText.substring(bracket + 1, caretInToken).trimEnd(']')
+                if (inner.isEmpty()) {
+                    // 刚打出 `[`，里面什么都没写 —— 这是"想换选择器类型"。
+                    tokenEnd = (tokenStart + bracket).coerceIn(tokenStart, tokenEnd)
+                } else {
+                    // 已经开始写键值对了：只替换光标所在的这一段。
+                    val comma = currentText.lastIndexOf(',', caretInToken - 1)
+                    val segStart = if (comma >= 0) comma + 1 else bracket + 1
+                    val eq = currentText.lastIndexOf('=', caretInToken - 1)
+                    val segValueStart = if (eq >= segStart) eq + 1 else segStart
+                    // 补的是值（等号右侧有内容，或 `x=` 这种空值位置）就替换等号右侧；
+                    // 补的是键（还没打等号）就替换键本身。
+                    val replaceStart =
+                        if (eq >= segStart) segValueStart else segStart
+                    tokenStart = (tokenStart + replaceStart).coerceIn(tokenStart, cursor)
+                    tokenEnd = (tokenStart + (caretInToken - replaceStart))
+                        .coerceIn(tokenStart, cursor)
+                }
             }
         }
 
