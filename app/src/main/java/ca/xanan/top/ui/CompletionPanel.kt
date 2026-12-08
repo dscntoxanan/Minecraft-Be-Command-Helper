@@ -49,7 +49,7 @@ object CompletionPanel {
      * @param input     当前输入框控件（点击候选后直接改它的文本与光标）
      * @return true 表示有内容可显示（调用方据此隐藏历史列表）
      */
-    fun render(container: LinearLayout, input: EditText): Boolean {
+    fun render(container: LinearLayout, input: EditText, compact: Boolean = false): Boolean {
         container.removeAllViews()
 
         val text = input.text?.toString().orEmpty()
@@ -65,11 +65,19 @@ object CompletionPanel {
         val context = container.context
 
         // ── 第一行：当前状态（识别到哪条命令 / 该填什么）
-        container.addView(statusRow(context, text, cursor, result))
+        //
+        // ⚠️ `compact` 时**两行说明都不画**。键盘弹起时悬浮窗会被系统压到
+        // 键盘上方，横屏下总高只有约 347px，输入栏(≈179)之后还剩 168px ——
+        // 状态行(≈103) + 语法行(≈65) 正好把这点空间吃干净，候选列表被挤到
+        // 越界（实测 bounds 出现 top>bottom 的负高度），一行候选都点不到。
+        // 收起键盘后空间回来，两行说明立刻恢复。
+        if (!compact) {
+            container.addView(statusRow(context, text, cursor, result))
 
-        // ── 第二行：语法进度（把整条命令模板画出来，高亮"当前这一段"）
-        result.matchedCommand?.let { spec ->
-            container.addView(syntaxProgress(context, spec, result.currentParamIndex))
+            // ── 第二行：语法进度（把整条命令模板画出来，高亮"当前这一段"）
+            result.matchedCommand?.let { spec ->
+                container.addView(syntaxProgress(context, spec, result.currentParamIndex))
+            }
         }
 
         // ── 候选列表

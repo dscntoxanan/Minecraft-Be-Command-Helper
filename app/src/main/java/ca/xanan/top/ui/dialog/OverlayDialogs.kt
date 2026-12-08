@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import ca.xanan.top.R
 import ca.xanan.top.databinding.PanelOverlayBinding
+import ca.xanan.top.databinding.commandInput
 
 /**
  * 悬浮面板内部的弹层。
@@ -137,6 +138,8 @@ object OverlayDialogs {
         // bringToFront() 改变的是同级子 View 的绘制顺序，是确定性的修法。
         host.bringToFront()
         showing = true
+        host.post {
+        }
     }
 
     /**
@@ -149,9 +152,10 @@ object OverlayDialogs {
         val panel = host.rootView.findViewById<android.view.View>(R.id.panel)
         val available = (panel?.height ?: 0).takeIf { it > 0 }
             ?: host.resources.displayMetrics.heightPixels
-        // 留出 48dp：既是视觉呼吸空间，也避免刚好贴边时被系统手势条挡住底部按钮。
-        val reserved = (48 * host.resources.displayMetrics.density).toInt()
-        return (available - reserved).coerceAtLeast(reserved * 4)
+        // 留出 112dp：上下视觉留白 + 面板底部那条输入栏（52dp）的高度。
+        // 之前只留 48dp，横屏时长内容会把底部按钮顶到输入栏底下、点不到（实测）。
+        val reserved = (112 * host.resources.displayMetrics.density).toInt()
+        return (available - reserved).coerceAtLeast(reserved * 3)
     }
 
     /** 关闭弹层。 */

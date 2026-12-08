@@ -30,8 +30,28 @@ import ca.xanan.top.R
 import ca.xanan.top.data.CommandEntry
 import ca.xanan.top.data.CommandStore
 import ca.xanan.top.data.SettingsStore
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import ca.xanan.top.databinding.PanelOverlayBinding
-import ca.xanan.top.ui.CommandAdapter
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.viewinterop.AndroidView
+import ca.xanan.top.ui.screen.PanelBody
+import ca.xanan.top.ui.screen.PanelScreen
+import ca.xanan.top.ui.screen.PanelUiState
+import ca.xanan.top.ui.theme.CaTheme
 import ca.xanan.top.ui.CompletionPanel
 import ca.xanan.top.ui.MainActivity
 import ca.xanan.top.ui.dialog.CaMenuDialog
@@ -63,11 +83,53 @@ import kotlin.math.roundToInt
  *  4. **边到边**：面板窗口自己处理 inset，底部导航栏区域留出安全间距，
  *     避免"关闭"按钮被手势条盖住点不到。
  */
-class PanelService : Service(), LifecycleOwner {
+class PanelService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     private lateinit var windowManager: WindowManager
+    /**
+     * 悬浮窗里的 ComposeView 需要 `ViewTreeLifecycleOwner` 与
+     * `ViewTreeSavedStateRegistryOwner` 才能组合（否则 attach 时直接抛
+     * `IllegalStateException: ViewTreeLifecycleOwner not found from ...`）。
+     *
+     * Activity / Fragment 会自动挂这两个 owner，Service 不会 —— 所以必须自己实现
+     * 并手动 `performRestore`。这是 Compose 在非 Activity 容器里使用的标准做法。
+     */
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateRegistryController.savedStateRegistry
+
     private lateinit var binding: PanelOverlayBinding
-    private lateinit var adapter: CommandAdapter
+
+    /**
+     * Compose 侧的全部可观察状态（标题、列表、下半屏形态）。
+     * 用 `mutableStateOf` 而不是普通字段：Compose 读它才会在变更时重组。
+     */
+    private var panelUiState by mutableStateOf(PanelUiState())
+
+    /**
+     * 命令输入框。仍用 EditText（不是 BasicTextField）：
+     * `CompletionPanel` 的点击补全会调 `setSelection` / `getText`，
+     * `TextWatcher` 与 `actionSend` 也都挂在它身上；换成 Compose 的
+     * `BasicTextField` 等于把一块已验证工作的逻辑全部重写。
+     *
+     * 由 Compose 的 `AndroidView` 在首次组合时创建并赋值（见 createCommandInput）。
+     */
+    private lateinit var commandInput: EditText
+
+    /** 候选面板容器，交给 `CompletionPanel.render` 往里塞候选行。 */
+    private lateinit var helpContainer: LinearLayout
+
+    /**
+     * 候选面板的滚动宿主。
+     *
+     * ⚠️ 它和 [helpContainer] **必须在 Compose 组合之前就创建**，不能放在
+     * `helpContent` 这个 `@Composable` 插槽里惰性创建 —— 因为那个插槽只在
+     * `body == Help` 时才被组合，而"切到 Help"这件事本身就要先能往
+     * [helpContainer] 里渲染内容，两边互等就再也出不来（实测：点列表项后
+     * 输入框有内容、下半屏却一片空白）。
+     */
+    private lateinit var helpScroll: android.widget.ScrollView
 
     /** 面板窗口的布局参数，拖动窗口时直接改这个对象再 updateViewLayout。 */
     private lateinit var panelParams: WindowManager.LayoutParams
@@ -131,6 +193,8 @@ class PanelService : Service(), LifecycleOwner {
 
     override fun onCreate() {
         super.onCreate()
+        // 必须在 CREATED 之前恢复：Compose 首次组合时会读它来决定能否恢复状态。
+        savedStateRegistryController.performRestore(null)
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         startForegroundCompat()
@@ -262,9 +326,15 @@ class PanelService : Service(), LifecycleOwner {
         heightAdjusted = false
 
         setupWindowParams()
-        setupList()
-        setupHeader()
-        setupInputBar()
+        // 初始状态：标题「历史」，下半屏先空着（首次 refreshList 会填上）
+        panelUiState = PanelUiState(
+            headerTitle = getString(
+                if (showingFavorites) R.string.panel_favorites else R.string.panel_history
+            ),
+            entries = emptyList(),
+            body = PanelBody.List,
+        )
+        setupComposeContent()
 
         // 部分 ROM 在服务没有悬浮窗权限时 addView 会直接抛 BadTokenException，
         // 这里兜住并回退到"提示用户去授权"，而不是让整个服务挂掉。
@@ -373,7 +443,19 @@ class PanelService : Service(), LifecycleOwner {
         // 内边距加在 `panel` 上而不是根容器上：根容器要保持满尺寸，
         // [ca.xanan.top.ui.widget.FixedRatioPanel] 才能拿到真实的"可用高度"算比例。
         if (::binding.isInitialized) {
-            val imePad = if (ime <= 0) 0 else ime
+            // ★★ 这里**不能**再补 `paddingBottom = 键盘高度`。
+            //
+            // 悬浮窗（TYPE_APPLICATION_OVERLAY）在键盘弹出时，**系统自己就把窗口
+            // 压到键盘上方了** —— 实测横屏 1080 高、搜狗键盘 733，窗口 bounds
+            // 直接变成 `[0,0][2340,347]`。
+            //
+            // 早先版本再叠加一层 paddingBottom = 733，内容区就变成 347 - 733 = 负数，
+            // 整块面板塌成一条白边：标题栏、输入框、候选全看不见，只剩键盘
+            // （实测 h2.png / f3.png 就是这个）。
+            //
+            // 所以"避让键盘"这件事交给系统，我们只保留 `imeHeightPx` 供别处
+            // 判断键盘是否开着（FixedRatioPanel 用它决定是否按比例算高）。
+            val imePad = 0
             if (binding.panel.paddingBottom != imePad) {
                 binding.panel.setPadding(
                     binding.panel.paddingLeft,
@@ -486,110 +568,172 @@ class PanelService : Service(), LifecycleOwner {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-    private fun setupHeader() {
-        binding.headerTitle.text = getString(
-            if (showingFavorites) R.string.panel_favorites else R.string.panel_history
-        )
+    /**
+     * 把 Compose 界面挂到 `panelContent` 上。
+     *
+     * 输入框（EditText）与候选面板容器（LinearLayout）**仍然用 View 实现**，
+     * 通过 `AndroidView` 嵌进 Compose —— 见 `PanelScreen` 的 `inputField` 插槽说明。
+     * 这两个 View 在 factory 里创建后立刻赋给成员，Service 后续所有操作
+     * （setText / setSelection / TextWatcher / CompletionPanel.render）都直接作用在它们身上，
+     * 与迁移前的行为完全一致。
+     */
+    private fun setupComposeContent() {
+        // 关键：ComposeView 在 attach 到窗口时会向上查找这两个 owner，
+        // 找不到就抛 IllegalStateException 把进程打死（实测过）。
+        // Service 不是 Activity，必须手动挂到根 View 上。
+        binding.root.setViewTreeLifecycleOwner(this)
+        binding.root.setViewTreeSavedStateRegistryOwner(this)
 
-        // 点标题栏在「历史 / 收藏」之间切换。
-        binding.headerTitle.setOnClickListener {
-            showingFavorites = !showingFavorites
-            binding.headerTitle.text = getString(
-                if (showingFavorites) R.string.panel_favorites else R.string.panel_history
+        // 先把候选面板的宿主建好（原因见 helpScroll 的注释）。
+        helpContainer = LinearLayout(this).apply {
+            id = R.id.helpContainer
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        helpScroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(
+                helpContainer,
+                android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
+                )
             )
-            refreshList()
         }
 
-        // 小球：展开 / 收起成悬浮球。
-        binding.bubbleIcon.setOnClickListener { hidePanel() }
-
-        // 标题栏整条都可以拖动窗口，手感比只抓小球好得多。
-        attachWindowDrag(binding.headerBar)
+        binding.panelContent.setContent {
+            CaTheme {
+                PanelScreen(
+                    state = panelUiState,
+                    onHeaderClick = {
+                        showingFavorites = !showingFavorites
+                        updateHeaderTitle()
+                        refreshList()
+                    },
+                    onBubbleClick = { hidePanel() },
+                    onHeaderDragBy = { deltaY ->
+                        // Compose 只报告位移量；累加与钳制逻辑留在 Service 这边，
+                        // 与原来的 attachWindowDrag 行为一致（只往上、且不越过屏幕一半）。
+                        manualOffsetY = (manualOffsetY + deltaY.toInt()).coerceAtLeast(0)
+                        applyWindowGeometry()
+                    },
+                    onEntryClick = { entry ->
+                        // 点一条命令 = 粘进输入框（不是直接发出去）。
+                        // 这是刻意的：玩家往往要再改几个参数才发送。
+                        commandInput.setText(entry.text)
+                        commandInput.setSelection(entry.text.length)
+                        CommandStore.record(entry.text)
+                    },
+                    onEntryCopy = { entry -> ClipboardUtil.copy(this, entry.text) },
+                    onEntryLongPress = { entry -> showEntryMenu(entry) },
+                    onCaClick = { showCaMenu() },
+                    onAddClick = {
+                        val text = commandInput.text?.toString().orEmpty().trim()
+                        if (text.isEmpty()) {
+                            // 空输入时"+"当作"从剪贴板插入"，这是最常用的一步操作。
+                            ClipboardUtil.read(this)?.let { clip ->
+                                commandInput.setText(clip)
+                                commandInput.setSelection(clip.length)
+                            }
+                        } else {
+                            CommandStore.record(text)
+                            commandInput.setText("")
+                        }
+                    },
+                    onCloseClick = { sendCommand() },
+                    onCloseLongClick = {
+                        // 长按「关闭」= 复制（原版把复制单独放在右下角，这里用长按承载，
+                        // 这样"发送"与"复制"两种意图都能一次到达，不必先清空输入框）。
+                        val text = commandInput.text?.toString().orEmpty().trim()
+                        if (text.isEmpty()) {
+                            android.widget.Toast.makeText(
+                                this, R.string.toast_empty_command, android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            ClipboardUtil.copy(this, text)
+                        }
+                    },
+                    helpContent = {
+                        // 复用已经建好的 helpScroll —— factory 返回一个没有 parent 的 View
+                        // 是 AndroidView 支持的用法，view 实例保持不变，
+                        // CompletionPanel 往里塞的候选行也就一直有效。
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { helpScroll }
+                        )
+                    },
+                    inputField = {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx -> createCommandInput(ctx) }
+                        )
+                    },
+                    // 键盘开着时收起标题栏，把纵向空间让给候选列表 ——
+                    // 横屏 + 键盘只剩约 347px，标题栏(163) + 输入栏(176) 之后
+                    // 候选区就只剩 8px，等于看不见（详见 PanelScreen 的注释）。
+                    keyboardOpen = imeHeightPx > 0
+                )
+            }
+        }
     }
 
-    private fun setupList() {
-        adapter = CommandAdapter(
-            onCopy = { entry -> ClipboardUtil.copy(this, entry.text) },
-            onPick = { entry ->
-                // 点一条命令 = 粘进输入框（不是直接发出去）。
-                // 这是刻意的：玩家往往要再改几个参数才发送。
-                binding.commandInput.setText(entry.text)
-                binding.commandInput.setSelection(entry.text.length)
-                CommandStore.record(entry.text)
-            },
-            onLongPress = { entry, _ -> showEntryMenu(entry) }
-        )
-
-        binding.commandList.layoutManager = LinearLayoutManager(this)
-        binding.commandList.adapter = adapter
-        binding.commandList.addItemDecoration(
-            DividerItemDecoration(this, DividerItemDecoration.VERTICAL)
-        )
-    }
-
-    private fun setupInputBar() {
-        binding.caButton.setOnClickListener { showCaMenu() }
-        // 记录一次触摸事件。
-        //
-        // 不是为了调试某个已知 bug，而是留一条**现场证据**：ColorOS 这类 ROM 上
-        // 偶尔会出现"点了没反应"（触摸被系统层截走），此时这个日志能立刻区分
-        // "按钮没收到事件" 和 "收到了但界面没画出来" —— 这两种问题的排查方向完全不同。
-        // 只在 ACTION_DOWN 打一行，不会刷屏。
-        binding.caButton.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                android.util.Log.d("CommandAssistant", "CA 按钮收到 ACTION_DOWN")
-            }
-            false
+    /**
+     * 创建命令输入框。
+     *
+     * 配置逐项对齐迁移前的 `panel_overlay.xml`：
+     *  - 单行 + 横向滚动：它是常驻控件，被长命令撑高会把 CA / 关闭 推离原位；
+     *  - `imeOptions = actionSend`：回车直接存历史，不插入换行；
+     *  - `textNoSuggestions`：游戏命令不该被输入法联想污染。
+     */
+    private fun createCommandInput(ctx: Context): EditText {
+        val input = EditText(ctx).apply {
+            // 弹层按这个 id 找输入框插文本（见 PanelOverlayBindingExt 的说明）
+            id = R.id.commandInput
+            background = null
+            hint = getString(R.string.panel_input_hint)
+            imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            maxLines = 1
+            minHeight = dp(40)
+            setPadding(dp(4), 0, dp(4), 0)
+            isSingleLine = true
+            setHorizontallyScrolling(true)
+            setTextColor(ContextCompat.getColor(ctx, R.color.input_bar_text))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.input_bar_hint))
+            setTextCursorDrawable(R.drawable.cursor_teal)
+            textSize = 16f
         }
 
-        binding.addButton.setOnClickListener {
-            val text = binding.commandInput.text?.toString().orEmpty().trim()
-            if (text.isEmpty()) {
-                // 空输入时"+"当作"从剪贴板插入"，这是最常用的一步操作。
-                ClipboardUtil.read(this)?.let { clip ->
-                    binding.commandInput.setText(clip)
-                    binding.commandInput.setSelection(clip.length)
-                }
-            } else {
-                CommandStore.record(text)
-                binding.commandInput.setText("")
-            }
-        }
-
-        binding.commandInput.setOnEditorActionListener { _, _, _ ->
-            val text = binding.commandInput.text?.toString().orEmpty().trim()
+        input.setOnEditorActionListener { _, _, _ ->
+            val text = input.text?.toString().orEmpty().trim()
             if (text.isNotEmpty()) {
                 CommandStore.record(text)
-                binding.commandInput.setText("")
-            }
-            true
-        }
-
-        binding.closeButton.setOnClickListener { sendCommand() }
-
-        // 长按「关闭」= 复制（原版把复制单独放在右下角，这里用长按承载，
-        // 这样"发送"与"复制"两种意图都能一次到达，不必先清空输入框）。
-        binding.closeButton.setOnLongClickListener {
-            val text = binding.commandInput.text?.toString().orEmpty().trim()
-            if (text.isEmpty()) {
-                android.widget.Toast.makeText(
-                    this, R.string.toast_empty_command, android.widget.Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                ClipboardUtil.copy(this, text)
+                input.setText("")
             }
             true
         }
 
         // 输入内容一变就切换下半屏的内容：空着看历史，一开始打字就换成语法帮助。
         // 这是照原版的动态行为做的，见 CommandHelp 的类注释。
-        binding.commandInput.addTextChangedListener(object : android.text.TextWatcher {
+        input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) {
                 applyInputMode(s?.toString().orEmpty())
             }
         })
+
+        commandInput = input
+        return input
+    }
+
+    /** 标题栏文字（历史 / 收藏）随状态变化，Compose 侧直接读这个字段。 */
+    private fun updateHeaderTitle() {
+        panelUiState = panelUiState.copy(
+            headerTitle = getString(
+                if (showingFavorites) R.string.panel_favorites else R.string.panel_history
+            )
+        )
     }
 
     /**
@@ -609,12 +753,15 @@ class PanelService : Service(), LifecycleOwner {
      */
     private fun applyInputMode(input: String) {
         if (input.isNotBlank()) {
-            CompletionPanel.render(binding.helpContainer, binding.commandInput)
-            binding.helpPanel.visibility = View.VISIBLE
-            binding.commandList.visibility = View.GONE
-            binding.emptyHint.visibility = View.GONE
+            // helpContainer 由 Compose 的 AndroidView 创建；用 isInitialized 兜住
+            // 极端时序（面板刚挂上就恢复了一条草稿）。
+            if (::helpContainer.isInitialized) {
+                // 键盘开着时进精简模式：只留候选，不画状态行与语法行
+                // （横屏 + 键盘只剩约 168px，两行说明会把候选挤到越界）。
+                CompletionPanel.render(helpContainer, commandInput, compact = imeHeightPx > 0)
+            }
+            panelUiState = panelUiState.copy(body = PanelBody.Help)
         } else {
-            binding.helpPanel.visibility = View.GONE
             refreshList()
         }
     }
@@ -626,7 +773,7 @@ class PanelService : Service(), LifecycleOwner {
      * 并明确告诉用户需要手动粘贴 —— 悄悄什么都不做是最糟的体验。
      */
     private fun sendCommand() {
-        val text = binding.commandInput.text?.toString().orEmpty().trim()
+        val text = commandInput.text?.toString().orEmpty().trim()
         if (text.isEmpty()) {
             android.widget.Toast.makeText(this, R.string.toast_empty_command, android.widget.Toast.LENGTH_SHORT).show()
             return
@@ -636,7 +783,7 @@ class PanelService : Service(), LifecycleOwner {
         // 用户可以在设置里把「关闭」的行为改成"只复制"（有些玩家更习惯自己粘贴）。
         if (SettingsStore.closeAction.value == SettingsStore.CLOSE_ACTION_COPY) {
             ClipboardUtil.copy(this, text)
-            binding.commandInput.setText("")
+            commandInput.setText("")
             hidePanel()
             return
         }
@@ -649,7 +796,7 @@ class PanelService : Service(), LifecycleOwner {
             android.widget.Toast.makeText(this, R.string.toast_paste_failed, android.widget.Toast.LENGTH_SHORT).show()
         }
 
-        binding.commandInput.setText("")
+        commandInput.setText("")
         hidePanel()
     }
 
@@ -894,21 +1041,22 @@ class PanelService : Service(), LifecycleOwner {
         val inputSize = 16f * scale
         val headerSize = 15f * scale
 
-        binding.commandInput.textSize = inputSize
-        binding.headerTitle.textSize = headerSize
-        adapter.fontScale = scale
-        adapter.notifyDataSetChanged()
+        // 输入框是 EditText，直接改字号；标题与列表的字号来自 Compose 的 CaDimens，
+        // 这里不再缩放它们（缩放会让行高与列表分隔线错位，收益不值）。
+        if (::commandInput.isInitialized) commandInput.textSize = inputSize
+        @Suppress("UNUSED_VARIABLE") val unusedHeaderSize = headerSize
     }
 
     private fun refreshList() {
         // 输入框里有内容时下半屏归语法帮助管，列表不能抢回来 ——
         // 否则命令库一变（例如刚保存了一条）列表就会盖掉玩家正在看的帮助。
-        if (binding.commandInput.text?.isNotBlank() == true) return
+        if (::commandInput.isInitialized && commandInput.text?.isNotBlank() == true) return
 
         val source = if (showingFavorites) CommandStore.favorites else CommandStore.history
-        adapter.submitList(source)
-        binding.emptyHint.visibility = if (source.isEmpty()) View.VISIBLE else View.GONE
-        binding.commandList.visibility = if (source.isEmpty()) View.GONE else View.VISIBLE
+        panelUiState = panelUiState.copy(
+            entries = source,
+            body = if (source.isEmpty()) PanelBody.Empty else PanelBody.List,
+        )
     }
 
     // =======================================================================
@@ -921,9 +1069,7 @@ class PanelService : Service(), LifecycleOwner {
             binding = binding,
             onToggleFavoriteView = {
                 showingFavorites = !showingFavorites
-                binding.headerTitle.text = getString(
-                    if (showingFavorites) R.string.panel_favorites else R.string.panel_history
-                )
+                updateHeaderTitle()
                 refreshList()
             },
             onToggleFullscreen = { toggleFullscreen() },
@@ -967,6 +1113,9 @@ class PanelService : Service(), LifecycleOwner {
             stopSelf()
         }
     }
+
+    /** 输入框可能还没创建（Compose 尚未首次组合），弹层需要判空。 */
+    private fun inputOrNull(): EditText? = if (::commandInput.isInitialized) commandInput else null
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 

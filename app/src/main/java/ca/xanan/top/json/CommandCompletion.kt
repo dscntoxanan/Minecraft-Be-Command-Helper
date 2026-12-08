@@ -59,6 +59,17 @@ object CommandCompletion {
          * 用户明确报过"选一个子键后自动打了个空格，这不对"。
          */
         val noSpace: Boolean = false,
+        /**
+         * **追加**在光标处，而不是替换光标所在的这一段。
+         *
+         * 只给"结构符号"用：选择器里的 `,` 和 `]`。
+         *
+         * 那些候选是在"值已经写完"（`@s[type=agent`）时给的，此时引擎算出的
+         * 替换区间正好盖住 `agent` —— 照常替换的话，玩家点个逗号会把刚打的
+         * `agent` 整段吃掉（实测踩过）。结构符号永远只是"在后面接一个"，
+         * 所以这里强制把区间收成光标处的零宽插入，同时不加前置空格。
+         */
+        val appendAtCaret: Boolean = false,
     )
 
     /**
@@ -852,7 +863,37 @@ object CommandCompletion {
             // 一下补全把 `[]` 和光标一起塞进来，看着像 App 替他做了决定；
             // 而且玩家已经手打了 `[` 时，成对插入会变成 `@e[[]`。
             // 所以只给 `@e` —— 玩家想加参数自己打一个 `[`，那时选择器参数补全会接手。
-            ParamType.SELECTOR -> Suggest.selectors.map { Item(it.first, it.first, it.second) }
+            //
+            // ★ 但"自己打一个 `[`"在手机上很别扭（要切符号页），所以**已经是一个
+            //   完整选择器时**，在最前面补两个结构性候选：
+            //     `[` → 进入参数语法（`@s[` 之后立刻给参数名）
+            //     ` ` → 结束选择器，进入命令的下一个参数
+            //   这正是站长要的"选择器补全后也允许 `[` 和空格"。
+            ParamType.SELECTOR -> {
+                val items = Suggest.selectors.map { Item(it.first, it.first, it.second) }
+                if (isCompleteSelector(typed)) {
+                    val structural = mutableListOf<Item>()
+                    if ('[' !in typed) {
+                        structural += Item(
+                            value = "[",
+                            label = "写选择器参数　[",
+                            detail = "进入参数语法（type= / name= / r= …）",
+                            noSpace = true,
+                            appendAtCaret = true,
+                        )
+                    }
+                    structural += Item(
+                        value = " ",
+                        label = "结束选择器　␣",
+                        detail = "进入命令的下一个参数",
+                        noSpace = true,
+                        appendAtCaret = true,
+                    )
+                    structural + items
+                } else {
+                    items
+                }
+            }
 
             ParamType.CHOICE -> param.choices.map { choice ->
                 Item(choice, choice, describeChoice(choice))
@@ -1048,7 +1089,10 @@ object CommandCompletion {
     fun filterSuggestions(items: List<Item>, typed: String): List<Item> {
         if (typed.isBlank()) return items
         val hit = items.filter {
-            it.label.contains(typed, ignoreCase = true) ||
+            // 结构候选（`[` / 空格 / `,` / `]`）不参与前缀过滤 ——
+            // 它们不是"某个候选的名字"，而是语法上的下一步，任何时候都该点得到。
+            it.appendAtCaret ||
+                it.label.contains(typed, ignoreCase = true) ||
                 it.value.contains(typed, ignoreCase = true)
         }
         return hit.ifEmpty { items }
@@ -1210,8 +1254,14 @@ object CommandCompletion {
         item: Item,
         appendSpace: Boolean = true
     ): Pair<String, Int> {
-        val start = result.replaceStart.coerceIn(0, input.length)
-        val end = result.replaceEnd.coerceIn(start, input.length)
+        val spanEnd = result.replaceEnd.coerceIn(0, input.length)
+        // `appendAtCaret` 的候选（选择器里的 `,` / `]`）永远追加在区间**末尾**，
+        // 绝不覆盖已写好的值（详见 Item.appendAtCaret 的说明）。
+        val start = if (item.appendAtCaret) spanEnd
+        else result.replaceStart.coerceIn(0, spanEnd)
+        val end = spanEnd
+        // 同理：追加型候选前面不该再塞一个空格（`@s[type=agent ,` 是错的）。
+        val prefix = if (item.appendAtCaret) "" else result.prefix
         val tail = input.substring(end)
         // 后面紧跟着空格的，就不再多补一个。
         var suffix = if (appendSpace && !tail.startsWith(" ")) " " else ""
@@ -1231,10 +1281,10 @@ object CommandCompletion {
             suffix = " "
         }
 
-        val merged = input.substring(0, start) + result.prefix + item.value + suffix + tail
+        val merged = input.substring(0, start) + prefix + item.value + suffix + tail
         // JSON 之类的候选会指定光标落点（例如停在 `[]` 中间），
         // 这时不能把光标直接放到末尾，否则玩家还得手动挪回去。
-        val lead = result.prefix.length
+        val lead = prefix.length
         val cursor = if (item.caretOffset >= 0) {
             (start + lead + item.caretOffset).coerceIn(start, start + lead + item.value.length)
         } else {
@@ -1244,4 +1294,20 @@ object CommandCompletion {
         pendingCaret = merged to cursor
         return merged to cursor
     }
+
+    /**
+     * 判断这段文本是不是一个**已经写完**的选择器：`@s`、`@e[type=zombie]`、`@e[]`。
+     *
+     * 只有这种状态才该给 `[` / `空格` 这两个结构候选 ——
+     * `@`（刚打一半）时给它们会拼出 `@[` 这种半截东西。
+     */
+    private fun isCompleteSelector(text: String): Boolean {
+        if (!text.startsWith("@")) return false
+        val m = SELECTOR_PATTERN.matchEntire(text) ?: return false
+        val inner = m.groupValues.getOrNull(2).orEmpty()
+        // 带方括号时必须已经闭合，否则还在写参数，让 SelectorCompletion 接手
+        return inner.isEmpty() || text.endsWith("]")
+    }
+
+    private val SELECTOR_PATTERN = Regex("(@[a-zA-Z_]+)(?:\\[([^]]*)\\])?")
 }

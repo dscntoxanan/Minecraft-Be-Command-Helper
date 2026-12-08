@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  这些 id 原本是在 panel_overlay.xml 里用 `@+id/...` 声明的。
+
+  面板内容 Compose 化之后，输入框与候选容器改由代码创建（`AndroidView`），
+  布局里不再有它们 —— 但弹层（CaMenuDialog / OverlayDialogs / RecipeLibraryDialog）
+  仍按 id 去找这两个 View 来插入文本、取 Context。
+
+  所以在这里单独声明 id，并用 `PanelOverlayBindingExt.kt` 的扩展属性
+  把 `binding.commandInput` 重新接回去 —— 弹层代码一行都不用改。
+-->
+<resources>
+    <item name="commandInput" type="id" />
+    <item name="helpContainer" type="id" />
+</resources>

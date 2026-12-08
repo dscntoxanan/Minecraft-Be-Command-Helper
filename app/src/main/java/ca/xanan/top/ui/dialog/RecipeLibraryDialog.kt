@@ -7,6 +7,7 @@ import android.widget.TextView
 import android.widget.Toast
 import ca.xanan.top.R
 import ca.xanan.top.databinding.PanelOverlayBinding
+import ca.xanan.top.databinding.commandInput
 import ca.xanan.top.json.RecipeLibrary
 import ca.xanan.top.util.ClipboardUtil
 

@@ -9,6 +9,7 @@ import ca.xanan.top.R
 import ca.xanan.top.data.CommandStore
 import ca.xanan.top.data.SettingsStore
 import ca.xanan.top.databinding.PanelOverlayBinding
+import ca.xanan.top.databinding.commandInput
 import ca.xanan.top.json.CommandLibrary
 import ca.xanan.top.ui.json.BatchTemplateDialog
 import ca.xanan.top.ui.json.JsonEditorDialog
@@ -82,14 +83,35 @@ object CaMenuDialog {
         }
 
         binding.menuScrim.visibility = View.VISIBLE
-        card.visibility = View.VISIBLE
+        binding.caMenuScroll.visibility = View.VISIBLE
         // 点遮罩关闭菜单，和原版一致。
         binding.menuScrim.setOnClickListener { dismiss(binding) }
+
+        // 按面板高度给 ScrollView 限一次高。
+        //
+        // 9 条菜单项在竖屏刚好放得下、**横屏会超出屏幕**：不limit的话底部
+        // 「教程 / 设置 / 退出」直接被窗口裁掉，连点都点不到（实测横屏
+        // 2340x1080 时只剩前 4 项可见）。这里等布局完成再按实际内容高度
+        // 和面板可用高度取小值，超出的部分就能滚动了。
+        binding.caMenuScroll.post {
+            val scroll = binding.caMenuScroll
+            val panel = binding.root.findViewById<View>(R.id.panel)
+            val available = (panel?.height ?: 0).takeIf { it > 0 }
+                ?: context.resources.displayMetrics.heightPixels
+            // 上下各留 48dp：视觉呼吸空间 + 避开系统手势条。
+            val reserved = (48 * context.resources.displayMetrics.density).toInt() * 2
+            val cap = (available - reserved).coerceAtLeast(reserved)
+            if (scroll.height > cap) {
+                scroll.layoutParams = scroll.layoutParams.apply { height = cap }
+                scroll.requestLayout()
+            }
+        }
     }
 
     /** 收起菜单。 */
     fun dismiss(binding: PanelOverlayBinding) {
-        binding.caMenuCard.visibility = View.GONE
+        // 可见性归 ScrollView 管（卡片是它的子 View，GONE 父级就够了）。
+        binding.caMenuScroll.visibility = View.GONE
         binding.menuScrim.visibility = View.GONE
     }
 

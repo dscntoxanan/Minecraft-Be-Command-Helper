@@ -169,6 +169,39 @@ object SelectorCompletion {
         val arg = SelectorLibrary.find(ctx.argumentName)
             ?: return emptyList()
 
+        // ── 结构候选：`, ` 与 `]`
+        //
+        // 一个参数写完之后（`@s[type=agent`），玩家下一步只有两种可能：
+        //   * 还想再加一个参数 → 需要一个 `,`
+        //   * 参数够了，回到命令正文 → 需要一个 `]`
+        // 以前这两种都得自己敲键盘，而手机键盘上打 `]` 尤其别扭（要切符号页）。
+        //
+        // ⚠️ 只有**已经写了值**时才给：`@s[type=` 这种空值是还没填，给 `]`
+        //    会拼出 `@s[type=]` 这种非法选择器。
+        //
+        // 两者的 caretOffset 都落在插入内容之后，配合 `noSpace` 的差别：
+        //   `,` → 不补空格（`@s[type=agent,` 接着挑下一个参数名）
+        //   `]` → 补空格（`@s[type=agent] ` 正好接下一个命令参数）
+        val structural = if (ctx.hasValue) {
+            listOf(
+                CommandCompletion.Item(
+                    value = ",",
+                    label = "继续加参数　,",
+                    detail = "下一个选择器参数",
+                    noSpace = true,
+                    appendAtCaret = true,
+                ),
+                CommandCompletion.Item(
+                    value = "]",
+                    label = "结束选择器　]",
+                    detail = "回到命令的下一个参数",
+                    appendAtCaret = true,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+
         // 已经写了值：说明玩家在改值，仍然给候选（按已输入过滤）
         //
         // `!` 取反：Wiki 明确 `type=!creeper`、`family=!monster`、`name=!Steve` 都合法，
@@ -185,24 +218,32 @@ object SelectorCompletion {
 
         fun label(name: String) = if (negated) "$bang$name" else name
 
-        return when (arg.valueKind) {
+        // ⚠️ 方括号里的值候选一律 `noSpace = true`。
+        //
+        // 方括号是"一个整体参数"，里面的 `@s[type=agent ]` 虽然游戏能识别，
+        // 但空格会卡在 `]` 前面，玩家接着点 `,` 就变成 `agent ,` —— 很不像样。
+        // 需要分隔时由上面那两个结构候选（`,` / `]`）负责。
+        return structural + when (arg.valueKind) {
             SelectorLibrary.ValueKind.ENTITY_TYPE ->
-                entityTypeItems(query).map { it.copy(value = bang + it.value, label = label(it.label)) }
+                entityTypeItems(query).map {
+                    it.copy(value = bang + it.value, label = label(it.label), noSpace = true)
+                }
 
             SelectorLibrary.ValueKind.GAMEMODE -> SelectorLibrary.gameModes
                 // 中文名也要参与匹配 —— 玩家会打「创造」而不是 creative
                 .filter { query.isBlank() || it.first.startsWith(query, true) || it.second.contains(query) }
                 .map { (id, cn) ->
-                    CommandCompletion.Item(bang + id, label("$cn（$id）"), "游戏模式")
+                    CommandCompletion.Item(bang + id, label("$cn（$id）"), "游戏模式", noSpace = true)
                 }
 
             SelectorLibrary.ValueKind.FAMILY -> SelectorLibrary.families
                 .filter { query.isBlank() || it.first.startsWith(query, true) || it.second.contains(query) }
                 .map { (id, cn) ->
-                    CommandCompletion.Item(bang + id, label("$cn（$id）"), "实体族（基岩版专有）")
+                    CommandCompletion.Item(bang + id, label("$cn（$id）"), "实体族（基岩版专有）", noSpace = true)
                 }
 
-            // 自由值：不给候选（坐标、数字、JSON 子对象都不适合列一堆出来）
+            // 自由值：不给值候选（坐标、数字、JSON 子对象都不适合列一堆出来），
+            // 但上面那两个结构候选仍然保留 —— `x=10` 之后一样需要 `,` 或 `]`。
             SelectorLibrary.ValueKind.FREE -> emptyList()
         }
     }

@@ -1,5 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
+    // Compose 编译器插件。AGP 9 内置 Kotlin 支持，但 Compose 编译器仍要单独 apply
+    // （它是 Kotlin 编译器的扩展，不是 AGP 的一部分）。
+    alias(libs.plugins.kotlin.compose)
     // 注意：AGP 9.0 起**内置** Kotlin 支持，不再需要单独 apply
     // org.jetbrains.kotlin.android —— 多写一个反而会在配置阶段直接报错：
     //   "The 'org.jetbrains.kotlin.android' plugin is no longer required for Kotlin support since AGP 9.0."
@@ -52,8 +55,8 @@ android {
         applicationId 'ca.xanan.top'
         minSdk 24
         targetSdk 36
-        versionCode 15
-        versionName '1.2.3'
+        versionCode 16
+        versionName '1.2.4'
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 
@@ -117,6 +120,9 @@ android {
     buildFeatures {
         viewBinding true
         buildConfig true
+        // 逐屏迁移期间 XML 与 Compose 并存：viewBinding 还留给尚未迁完的弹层，
+        // compose 供新写的界面使用。全部迁完后可以把 viewBinding 去掉。
+        compose true
     }
 
     packaging {
@@ -133,6 +139,20 @@ dependencies {
     implementation libs.androidx.recyclerview
     implementation libs.material
     implementation libs.kotlinx.coroutines.android
+
+    // ── Jetpack Compose ────────────────────────────────────────────────
+    // BOM 放在最前面、其余 Compose 库不写版本号：版本由 BOM 统一下发，
+    // 这样才能保证 ui / foundation / material3 互相兼容。
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.ui.graphics
+    implementation libs.androidx.compose.ui.tooling.preview
+    implementation libs.androidx.compose.foundation
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.compose.material.icons.core
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.lifecycle.runtime.compose
+    debugImplementation libs.androidx.compose.ui.tooling
 
     testImplementation libs.junit
     // org.json 在 Android 运行时由系统提供（android.jar 里是空壳 stub），

@@ -1,16 +1,16 @@
 package ca.xanan.top.ui.json
 
-import android.content.Context
-import android.text.InputType
-import android.view.LayoutInflater
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import ca.xanan.top.R
 import ca.xanan.top.data.CommandStore
-import ca.xanan.top.databinding.DialogBatchTemplateBinding
 import ca.xanan.top.databinding.PanelOverlayBinding
+import ca.xanan.top.databinding.commandInput
+import ca.xanan.top.ui.screen.BatchTemplateScreen
+import ca.xanan.top.ui.screen.BatchUiState
+import ca.xanan.top.ui.theme.CaTheme
 import ca.xanan.top.util.ClipboardUtil
 
 /**
@@ -36,11 +36,17 @@ import ca.xanan.top.util.ClipboardUtil
  *
  * 生成结果可以整体复制，也可以一次性全部存进命令库 —— 后者是这个功能最实用的地方：
  * 生成完直接躺在历史里，游戏里一条条点就行。
+ *
+ * ── 界面 ────────────────────────────────────────────────────────────────────
+ * 界面走 Compose（[BatchTemplateScreen]），逻辑状态放在 [state] 里，
+ * 任何一处改动都通过 `state.value = …` 触发重组，不再手工 addView/removeAllViews。
  */
 object BatchTemplateDialog {
 
     /** 匹配 `{名字}` 形式的占位符。名字允许中文、字母、数字、下划线。 */
-    private val PLACEHOLDER_REGEX = Regex("\\{([\\p{IsHan}A-Za-z0-9_]+)}")
+    // 收尾的 } 必须转义成 \} —— 单独一个 } 在 Java 正则里会被当成量词边界，
+    // 抛 PatternSyntaxException（实测在真机上直接 ExceptionInInitializerError 崩掉）。
+    private val PLACEHOLDER_REGEX = Regex("\\{([\\p{IsHan}A-Za-z0-9_]+)\\}")
 
     /**
      * 弹出批量生成模板。
@@ -53,125 +59,118 @@ object BatchTemplateDialog {
         val anchor = hostBinding.commandInput
         val dialogContext = ca.xanan.top.ui.dialog.OverlayDialogs.contextFor(anchor)
 
-        val binding = DialogBatchTemplateBinding.inflate(LayoutInflater.from(dialogContext))
-
         // 默认给一个能直接跑通的示例，比空模板好懂得多。
-        binding.templateInput.setText(dialogContext.getString(R.string.batch_sample_template))
+        val sample = dialogContext.getString(R.string.batch_sample_template)
+        val state = mutableStateOf(
+            BatchUiState(
+                template = sample,
+                names = placeholderNames(sample),
+                countText = countText(dialogContext, generate(sample, emptyMap())),
+            )
+        )
 
-        // 模板一变就重算占位符列表，下面长出对应的取值输入框。
-        binding.templateInput.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(s: android.text.Editable?) {
-                rebuildValueRows(dialogContext, binding)
-            }
-        })
+        /**
+         * 把 state 里当前的模板与取值重新算一遍，顺便刷新条数说明。
+         *
+         * 以前这段逻辑散在 TextWatcher 与每个输入框的回调里，现在统一成一个函数，
+         * 任何改动（改模板、改取值）都走它，不会出现"改了模板但条数没更新"。
+         */
+        fun refresh() {
+            val cur = state.value
+            val names = placeholderNames(cur.template)
+            // 只保留还存在于模板里的占位符取值，其余丢弃
+            val values = cur.values.filterKeys { it in names }
+            val commands = generate(cur.template, values)
+            state.value = cur.copy(
+                names = names,
+                values = values,
+                countText = if (commands.isEmpty()) "" else countText(dialogContext, commands),
+            )
+        }
 
-        rebuildValueRows(dialogContext, binding)
+        fun currentCommands(): List<String> = generate(state.value.template, state.value.values)
 
-        binding.batchPreviewButton.setOnClickListener {
-            val commands = generate(binding)
-            if (commands.isEmpty()) {
-                Toast.makeText(dialogContext, R.string.batch_empty, Toast.LENGTH_SHORT).show()
-            } else {
-                showPreview(hostBinding, commands)
+        val view = ComposeView(dialogContext).apply {
+            // 离开窗口时直接释放组合，避免复用旧状态
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                CaTheme {
+                    BatchTemplateScreen(
+                        state = state.value,
+                        onTemplateChange = { text ->
+                            state.value = state.value.copy(template = text)
+                            refresh()
+                        },
+                        onValueChange = { name, values ->
+                            state.value = state.value.copy(
+                                values = state.value.values + (name to values)
+                            )
+                            refresh()
+                        },
+                        onPreview = {
+                            val commands = currentCommands()
+                            if (commands.isEmpty()) {
+                                Toast.makeText(dialogContext, R.string.batch_empty, Toast.LENGTH_SHORT).show()
+                            } else {
+                                showPreview(hostBinding, commands)
+                            }
+                        },
+                        onCopyAll = {
+                            val commands = currentCommands()
+                            if (commands.isEmpty()) {
+                                Toast.makeText(dialogContext, R.string.batch_empty, Toast.LENGTH_SHORT).show()
+                            } else {
+                                ClipboardUtil.copy(
+                                    dialogContext,
+                                    commands.joinToString("\n"),
+                                    "批量命令 ${commands.size} 条"
+                                )
+                                ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
+                            }
+                        },
+                        onSave = {
+                            val commands = currentCommands()
+                            if (commands.isEmpty()) {
+                                Toast.makeText(dialogContext, R.string.batch_empty, Toast.LENGTH_SHORT).show()
+                            } else {
+                                commands.forEach { CommandStore.record(it) }
+                                Toast.makeText(
+                                    dialogContext,
+                                    dialogContext.getString(R.string.batch_saved, commands.size),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
+                            }
+                        },
+                        onClose = { ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding) },
+                    )
+                }
             }
         }
 
-        binding.batchCopyButton.setOnClickListener {
-            val commands = generate(binding)
-            if (commands.isEmpty()) {
-                Toast.makeText(dialogContext, R.string.batch_empty, Toast.LENGTH_SHORT).show()
-            } else {
-                ClipboardUtil.copy(
-                    dialogContext,
-                    commands.joinToString("\n"),
-                    "批量命令 ${commands.size} 条"
-                )
-                ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
-            }
-        }
-
-        binding.batchSaveButton.setOnClickListener {
-            val commands = generate(binding)
-            if (commands.isEmpty()) {
-                Toast.makeText(dialogContext, R.string.batch_empty, Toast.LENGTH_SHORT).show()
-            } else {
-                commands.forEach { CommandStore.record(it) }
-                Toast.makeText(
-                    dialogContext,
-                    dialogContext.getString(R.string.batch_saved, commands.size),
-                    Toast.LENGTH_SHORT
-                ).show()
-                ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
-            }
-        }
-
-        binding.batchCloseButton.setOnClickListener {
-            ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
-        }
-
-        ca.xanan.top.ui.dialog.OverlayDialogs.showCustom(hostBinding, binding.root)
+        ca.xanan.top.ui.dialog.OverlayDialogs.showCustom(hostBinding, view)
     }
 
     // =======================================================================
     // 占位符与取值
     // =======================================================================
 
+    /** 按出现顺序取出模板里的占位符名（已去重）。 */
+    private fun placeholderNames(template: String): List<String> =
+        PLACEHOLDER_REGEX.findAll(template).map { it.groupValues[1] }.distinct().toList()
+
     /**
-     * 按模板里出现的占位符重建取值输入行。
+     * 条数说明文字。
      *
-     * 已经填过的值会保留 —— 用户往往先写模板再补取值，如果每次改模板都把
-     * 已填的取值清掉，这个功能就没法用了。
+     * 只有一条时说"将生成 1 条"，多条时额外提醒是笛卡尔积的结果；
+     * 一条都不生成（模板为空）时返回空串，界面上不显示这一行。
      */
-    private fun rebuildValueRows(
-        context: Context,
-        binding: DialogBatchTemplateBinding
-    ) {
-        val template = binding.templateInput.text?.toString().orEmpty()
-        val names = PLACEHOLDER_REGEX.findAll(template).map { it.groupValues[1] }.distinct().toList()
-
-        // 记住旧值
-        val existing = HashMap<String, String>()
-        for (i in 0 until binding.valuesContainer.childCount) {
-            val row = binding.valuesContainer.getChildAt(i) as? LinearLayout ?: continue
-            val name = row.tag as? String ?: continue
-            val edit = row.getChildAt(1) as? EditText ?: continue
-            existing[name] = edit.text?.toString().orEmpty()
-        }
-
-        binding.valuesContainer.removeAllViews()
-        if (names.isEmpty()) return
-
-        val label = TextView(context).apply {
-            text = context.getString(R.string.batch_no_placeholder_hint)
-            textSize = 11f
-            setTextColor(context.getColorCompat(R.color.text_disabled))
-        }
-        binding.valuesContainer.addView(label)
-
-        names.forEach { name ->
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                tag = name
-                val top = (6 * context.resources.displayMetrics.density).toInt()
-                setPadding(0, top, 0, 0)
-            }
-            row.addView(TextView(context).apply {
-                text = "{$name} ="
-                textSize = 13f
-                setTextColor(context.getColorCompat(R.color.text_primary))
-                minWidth = (72 * context.resources.displayMetrics.density).toInt()
-            })
-            row.addView(EditText(context).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                textSize = 13f
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                setBackgroundResource(R.drawable.bg_input_field)
-                hint = context.getString(R.string.batch_values_hint_row)
-                setText(existing[name] ?: "")
-            })
-            binding.valuesContainer.addView(row)
+    private fun countText(context: android.content.Context, commands: List<String>): String {
+        if (commands.isEmpty()) return ""
+        return if (commands.size == 1) {
+            "将生成 1 条"
+        } else {
+            "将生成 ${commands.size} 条（各占位符取值的组合）"
         }
     }
 
@@ -180,42 +179,31 @@ object BatchTemplateDialog {
      *
      * 例：`n` 有 3 个取值、`i` 有 2 个，则生成 6 条。
      * 某个占位符没填取值时，模板里的 `{名字}` 原样保留 —— 这样用户能立刻看出漏了哪个。
+     *
+     * @param template 模板正文
+     * @param values 占位符名 → 取值串（英文逗号分隔）
      */
-    private fun generate(binding: DialogBatchTemplateBinding): List<String> {
-        val template = binding.templateInput.text?.toString().orEmpty().trim()
-        if (template.isEmpty()) return emptyList()
+    private fun generate(template: String, values: Map<String, String>): List<String> {
+        val text = template.trim()
+        if (text.isEmpty()) return emptyList()
 
-        val names = PLACEHOLDER_REGEX.findAll(template).map { it.groupValues[1] }.distinct().toList()
+        val names = placeholderNames(text)
 
         // 收集每个占位符的取值列表
         val valueMap = LinkedHashMap<String, List<String>>()
-        for (i in 0 until binding.valuesContainer.childCount) {
-            val row = binding.valuesContainer.getChildAt(i) as? LinearLayout ?: continue
-            val name = row.tag as? String ?: continue
-            val edit = row.getChildAt(1) as? EditText ?: continue
-            val values = edit.text?.toString().orEmpty()
-                .split(',', '，')
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-            valueMap[name] = values
+        names.forEach { name ->
+            val raw = values[name].orEmpty()
+            val list = raw.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }
+            if (list.isNotEmpty()) valueMap[name] = list
         }
 
         // 没有任何取值时，把模板本身当一条命令返回更符合直觉。
-        if (names.isEmpty() || valueMap.values.all { it.isEmpty() }) {
-            return listOf(template)
-        }
+        if (valueMap.isEmpty()) return listOf(text)
 
-        // 只对"填了取值"的占位符做展开，没填的保留原样。
-        val expandable = names.filter { !valueMap[it].isNullOrEmpty() }
-        if (expandable.isEmpty()) return listOf(template)
-
-        var results = listOf(template)
-        expandable.forEach { name ->
-            val values = valueMap[name] ?: return@forEach
+        var results = listOf(text)
+        valueMap.forEach { (name, list) ->
             results = results.flatMap { command ->
-                values.map { value ->
-                    command.replace("{$name}", value)
-                }
+                list.map { value -> command.replace("{$name}", value) }
             }
         }
 
@@ -245,8 +233,4 @@ object BatchTemplateDialog {
 
     /** 预览里最多列几条，避免对话框无限长。 */
     private const val PREVIEW_LIMIT = 20
-
-    private fun Context.getColorCompat(resId: Int): Int =
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) getColor(resId)
-        else resources.getColor(resId)
 }

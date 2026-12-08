@@ -1,52 +1,42 @@
 package ca.xanan.top.ui.json
 
-import android.content.Context
-import android.text.InputType
-import android.view.View
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.CheckBox
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.Spinner
-import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import ca.xanan.top.R
-import ca.xanan.top.data.CommandStore
 import ca.xanan.top.databinding.PanelOverlayBinding
+import ca.xanan.top.databinding.commandInput
 import ca.xanan.top.json.CommandLibrary
-import ca.xanan.top.json.CommandParam
 import ca.xanan.top.json.CommandSpec
 import ca.xanan.top.json.ComponentLibrary
 import ca.xanan.top.json.ParamType
 import ca.xanan.top.json.TextComponent
+import ca.xanan.top.ui.screen.JsonEditorScreen
+import ca.xanan.top.ui.screen.JsonUiState
+import ca.xanan.top.ui.theme.CaTheme
 import ca.xanan.top.util.ClipboardUtil
 
 /**
- * JSON 样式代码栏。
+ * 代码栏（JSON 命令生成器）。
  *
- * 对应 CA 菜单里的「显示样式代码栏」，是整个 App 里**最有技术含量**的一块：
- * 它把「基岩版命令的 JSON 参数」从"要背语法"变成"填表单"。
+ * 对应 CA 菜单里的「显示样式代码栏」。
  *
- * 交互流程：
- *   选命令 → 按参数声明自动生成控件 → 实时拼出预览 → 复制 / 插入
+ * ── 它解决什么 ──────────────────────────────────────────────────────────────
+ * 带 JSON 参数的命令（`titleraw` / `tellraw` / `give … {…}` / `structure`）手写极易出错：
+ * 少一层括号游戏就报「语法错误」，且报错指向整条命令、不告诉你是哪一段。
+ * 这里按参数类型生成输入框，实时拼出完整命令并在上面预览 ——
+ * 能看见成品的命令，写起来才不慌。
  *
- * 关键设计：**预览是实时计算的**，每次改一个字符都重新调用 [CommandSpec.build]。
- * 这样用户能在按"插入"之前就看到最终命令长什么样，写错了当场发现。
- *
- * @see ca.xanan.top.json.CommandLibrary 全部命令与参数声明
- * @see TextComponent JSON 组件的构造与校验
+ * ── 界面 ────────────────────────────────────────────────────────────────────
+ * 界面走 Compose（[JsonEditorScreen]）。所有参数值统一存在 `values` 里，
+ * 不再维护 `LinkedHashMap<String, View>` —— 那套在做预览重算时要遍历 View 树，
+ * 改成数据后 [refresh] 只算字符串。
  */
 object JsonEditorDialog {
 
-    /** `give` / `replaceitem` 的组件参数键。这两个命令要额外给"组件速插"。 */
+    /** `give` / `replaceitem` 的组件参数键。这两个命令要额外给「组件速插」。 */
     private const val COMPONENTS_PARAM_KEY = "components"
-
-    /** 当前对话框里所有参数的输入控件，键是参数 key。 */
-    private val views = LinkedHashMap<String, View>()
-
-    /** 当前选中的命令规格。 */
-    private var currentSpec: CommandSpec? = null
 
     /**
      * 弹出代码栏。
@@ -55,420 +45,182 @@ object JsonEditorDialog {
      * 面板跑在 Service 的悬浮窗中，`Dialog.show()` 会因为拿不到窗口令牌抛
      * BadTokenException 把进程杀掉（踩过一次，详见
      * [ca.xanan.top.ui.dialog.OverlayDialogs] 的说明）。
-     *
-     * @param hostBinding 宿主面板的绑定对象 —— 生成的结果直接插到它的输入框里，
-     *                    代码栏本身也画在它里面，两者共享同一个 Context 与主题。
      */
     fun show(hostBinding: PanelOverlayBinding) {
         val anchor = hostBinding.commandInput
         val context = ca.xanan.top.ui.dialog.OverlayDialogs.contextFor(anchor)
 
-        val binding = ca.xanan.top.databinding.DialogJsonEditorBinding.inflate(
-            android.view.LayoutInflater.from(context)
-        )
-
-        views.clear()
-
-        setupCommandSpinner(context, binding) { spec ->
-            currentSpec = spec
-            buildParamViews(context, binding, spec)
-            refreshPreview(context, binding)
-        }
-
-        binding.copyButton.setOnClickListener {
-            val command = buildCommand()
-            if (command == null) {
-                Toast.makeText(context, R.string.json_empty_preview, Toast.LENGTH_SHORT).show()
-            } else {
-                ClipboardUtil.copy(context, command)
-                ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
-            }
-        }
-
-        binding.insertButton.setOnClickListener {
-            val command = buildCommand()
-            if (command == null) {
-                Toast.makeText(context, R.string.json_empty_preview, Toast.LENGTH_SHORT).show()
-            } else {
-                hostBinding.commandInput.setText(command)
-                hostBinding.commandInput.setSelection(command.length)
-                ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
-            }
-        }
-
-        binding.formatJsonButton.setOnClickListener {
-            formatJsonFields(context, binding)
-        }
-
-        binding.closeButton.setOnClickListener {
-            ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
-        }
-
-        ca.xanan.top.ui.dialog.OverlayDialogs.showCustom(hostBinding, binding.root)
-    }
-
-    // =======================================================================
-    // 命令选择
-    // =======================================================================
-
-    private fun setupCommandSpinner(
-        context: Context,
-        binding: ca.xanan.top.databinding.DialogJsonEditorBinding,
-        onSelected: (CommandSpec) -> Unit
-    ) {
-        // 把命令按「分组 · 关键字」的形式列出来，分组顺序沿用 CommandLibrary 的定义。
         val specs = CommandLibrary.all
-        val labels = specs.map { "${it.category} · ${it.keyword}" }
 
-        val adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, labels)
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        binding.commandSpinner.adapter = adapter
-        binding.commandSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                onSelected(specs[position])
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-    }
-
-    // =======================================================================
-    // 参数控件生成
-    // =======================================================================
-
-    /**
-     * 按参数声明生成输入控件。
-     *
-     * 每种 [ParamType] 对应一种控件，这是"参数类型"这个枚举存在的意义：
-     * 新增命令时只声明参数类型，界面会自动长出正确的输入框。
-     */
-    private fun buildParamViews(
-        context: Context,
-        binding: ca.xanan.top.databinding.DialogJsonEditorBinding,
-        spec: CommandSpec
-    ) {
-        binding.paramContainer.removeAllViews()
-        views.clear()
-
-        spec.params.forEach { param ->
-            binding.paramContainer.addView(createLabel(context, param))
-            val view = createInput(context, binding, param)
-
-            // 物品组件参数（give / replaceitem）额外给一排"组件速插"。
-            // 组件 ID 要背、数值格式要记，是这两条命令里最难的部分；
-            // 点一下就插一份可用的模板，光标落在占位符里直接替换即可。
-            if (param.key == COMPONENTS_PARAM_KEY) {
-                val jsonInput = view as? EditText
-                if (jsonInput != null) {
-                    binding.paramContainer.addView(createComponentShortcuts(context, binding, jsonInput))
-                }
-            }
-
-            views[param.key] = view
-            binding.paramContainer.addView(view)
-        }
-
-        // 目标选择器给一排快捷按钮：这几个值占了实际使用的九成以上。
-        if (spec.params.any { it.type == ParamType.SELECTOR }) {
-            binding.paramContainer.addView(createSelectorShortcuts(context, binding))
-        }
-    }
-
-    private fun createLabel(context: Context, param: CommandParam): TextView =
-        TextView(context).apply {
-            text = if (param.required) "${param.label} *" else param.label
-            textSize = 12f
-            setTextColor(context.getColorCompat(R.color.text_secondary))
-            val top = (8 * context.resources.displayMetrics.density).toInt()
-            setPadding(0, top, 0, 0)
-        }
-
-    private fun createInput(
-        context: Context,
-        binding: ca.xanan.top.databinding.DialogJsonEditorBinding,
-        param: CommandParam
-    ): View {
-        // 所有控件在内容变化时都触发一次预览重算，保证预览永远是最新的。
-        fun notifyChange() = refreshPreview(context, binding)
-
-        return when (param.type) {
-            ParamType.CHOICE -> Spinner(context).apply {
-                val choices = param.choices.ifEmpty { listOf(param.defaultValue) }
-                adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, choices).apply {
-                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                }
-                val preset = choices.indexOf(param.defaultValue).coerceAtLeast(0)
-                setSelection(preset)
-                onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                    override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) =
-                        notifyChange()
-
-                    override fun onNothingSelected(p: AdapterView<*>?) = Unit
-                }
-                layoutParams = rowParams(context, 44)
-            }
-
-            ParamType.BOOLEAN -> CheckBox(context).apply {
-                text = context.getString(R.string.json_boolean_true)
-                isChecked = param.defaultValue == "true"
-                setOnCheckedChangeListener { _, _ -> notifyChange() }
-                layoutParams = rowParams(context, 40)
-            }
-
-            ParamType.JSON -> EditText(context).apply {
-                hint = param.hint.ifEmpty { "{\"rawtext\":[{\"text\":\"你好\"}]}" }
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                gravity = android.view.Gravity.TOP or android.view.Gravity.START
-                typeface = android.graphics.Typeface.MONOSPACE
-                textSize = 12f
-                minLines = 3
-                maxLines = 6
-                setBackgroundResource(R.drawable.bg_code_area)
-                setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8))
-                setText(param.defaultValue)
-                addTextChangedListener(SimpleWatcher { notifyChange() })
-                layoutParams = rowParams(context, LinearLayout.LayoutParams.WRAP_CONTENT)
-            }
-
-            else -> EditText(context).apply {
-                hint = param.hint
-                inputType = when (param.type) {
-                    ParamType.NUMBER -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
-                    else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                }
-                textSize = 13f
-                setBackgroundResource(R.drawable.bg_input_field)
-                setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8))
-                setSingleLine(param.type != ParamType.LONG_TEXT)
-                setText(param.defaultValue)
-                addTextChangedListener(SimpleWatcher { notifyChange() })
-                layoutParams = rowParams(context, 44)
-            }
-        }
-    }
-
-    /**
-     * 物品组件的"速插"按钮排。
-     *
-     * 只放最常用的几个 —— 完整列表（22 个）在输入框里打 `{` 就有补全，
-     * 这里铺满一屏反而更难找。
-     *
-     * 点击行为：把组件模板追加进 JSON 输入框，并**自动补逗号**、
-     * 把光标放进模板的 `<占位>` 里，玩家直接打字就行。
-     */
-    private fun createComponentShortcuts(
-        context: Context,
-        binding: ca.xanan.top.databinding.DialogJsonEditorBinding,
-        input: EditText
-    ): LinearLayout {
-        val quick = listOf("item_name", "lore", "enchantments", "minecraft:can_place_on", "minecraft:can_destroy", "minecraft:item_lock", "minecraft:keep_on_death")
-
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(context, 6), 0, 0)
-
-            // 横向滚动：小屏上一排放不下，能划就行。
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            addView(
-                android.widget.HorizontalScrollView(context).apply {
-                    isHorizontalScrollBarEnabled = false
-                    addView(row)
-                }
+        // 默认选第一条命令，否则面板一进来是空的，玩家不知道要做什么。
+        val initialSpec = specs.firstOrNull()
+        val state = mutableStateOf(
+            JsonUiState(
+                specIndex = 0,
+                values = initialSpec?.params?.associate { it.key to it.defaultValue }.orEmpty(),
             )
-
-            quick.forEach { id ->
-                val component = ComponentLibrary.find(id) ?: return@forEach
-                row.addView(TextView(context).apply {
-                    text = component.name.substringBefore(" / ")
-                    textSize = 12f
-                    setTextColor(context.getColorCompat(R.color.brand_teal))
-                    setBackgroundResource(R.drawable.bg_chip)
-                    setPadding(dp(context, 10), dp(context, 5), dp(context, 10), dp(context, 5))
-                    isClickable = true
-                    setOnClickListener {
-                        val current = input.text?.toString().orEmpty().trim()
-                        // 已经写过组件就要补逗号；只有 `{` 或空的时候不补。
-                        val needComma = current.isNotEmpty() && !current.endsWith("{") && !current.endsWith(",")
-                        val piece = (if (needComma) "," else "") + component.template
-
-                        // 输入框原本可能带着 `{`（玩家自己打的），追加到它后面
-                        val base = if (current.isEmpty()) "{" else current
-                        val merged = base + piece
-                        input.setText(merged)
-
-                        // 光标放进第一个占位符里
-                        val at = piece.indexOf('<')
-                        val inside = piece.indexOf('>', at + 1)
-                        val caret = if (at >= 0 && inside > at) {
-                            base.length + at + 1
-                        } else {
-                            merged.length
-                        }
-                        input.setSelection(caret.coerceIn(0, merged.length))
-                        refreshPreview(context, binding)
-                    }
-                })
-                row.addView(TextView(context).apply {
-                    text = "  "
-                    textSize = 12f
-                })
-            }
-        }
-    }
-
-    /** 目标选择器快捷值：点一下就把对应输入框填上。 */
-    private fun createSelectorShortcuts(
-        context: Context,
-        binding: ca.xanan.top.databinding.DialogJsonEditorBinding
-    ): LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        val top = dp(context, 6)
-        setPadding(0, top, 0, 0)
-        listOf("@a", "@p", "@s", "@r", "@e").forEach { value ->
-            addView(TextView(context).apply {
-                text = value
-                textSize = 13f
-                setTextColor(context.getColorCompat(R.color.brand_teal))
-                setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6))
-                isClickable = true
-                setOnClickListener {
-                    // 找到当前命令里第一个 SELECTOR 参数并写入。
-                    val key = currentSpec?.params?.firstOrNull { it.type == ParamType.SELECTOR }?.key
-                    val target = key?.let { views[it] } as? EditText
-                    target?.setText(value)
-                    refreshPreview(context, binding)
-                }
-            })
-        }
-    }
-
-    // =======================================================================
-    // 预览与生成
-    // =======================================================================
-
-    /** 取当前所有控件的值，交给 [CommandSpec.build] 生成命令。 */
-    private fun collectValues(): Map<String, String> {
-        val spec = currentSpec ?: return emptyMap()
-        val values = LinkedHashMap<String, String>()
-        spec.params.forEach { param ->
-            values[param.key] = when (val view = views[param.key]) {
-                is EditText -> view.text?.toString().orEmpty()
-                is Spinner -> view.selectedItem?.toString().orEmpty()
-                is CheckBox -> if (view.isChecked) "true" else "false"
-                else -> ""
-            }
-        }
-        return values
-    }
-
-    /** 生成命令；缺必填或 JSON 非法时返回 null。 */
-    private fun buildCommand(): String? {
-        val spec = currentSpec ?: return null
-        val values = collectValues()
-        if (spec.missingRequired(values).isNotEmpty()) return null
-
-        // JSON 参数先校验格式：与其生成一条游戏里报错的命令，不如当场拦住。
-        spec.params.filter { it.type == ParamType.JSON }.forEach { param ->
-            val raw = values[param.key]
-            if (!raw.isNullOrBlank()) {
-                TextComponent.validate(raw)?.let { return null }
-            }
-        }
-        return spec.build(values)
-    }
-
-    /** 刷新预览区与错误提示。 */
-    private fun refreshPreview(
-        context: Context,
-        binding: ca.xanan.top.databinding.DialogJsonEditorBinding
-    ) {
-        val spec = currentSpec ?: return
-        val values = collectValues()
-
-        val missing = spec.missingRequired(values)
-        if (missing.isNotEmpty()) {
-            binding.previewText.text = context.getString(R.string.json_empty_preview)
-            binding.errorText.visibility = View.VISIBLE
-            binding.errorText.text = context.getString(
-                R.string.json_missing_params,
-                missing.joinToString("、") { it.label }
-            )
-            return
-        }
-
-        // JSON 参数格式错误要单独提示，这是最高频的出错原因。
-        spec.params.filter { it.type == ParamType.JSON }.forEach { param ->
-            val raw = values[param.key]
-            if (!raw.isNullOrBlank()) {
-                val error = TextComponent.validate(raw)
-                if (error != null) {
-                    binding.previewText.text = context.getString(R.string.json_empty_preview)
-                    binding.errorText.visibility = View.VISIBLE
-                    binding.errorText.text = context.getString(R.string.json_invalid_json, error)
-                    return
-                }
-            }
-        }
-
-        val command = spec.build(values)
-        binding.errorText.visibility = View.GONE
-        binding.previewText.text = command ?: context.getString(R.string.json_empty_preview)
-    }
-
-    /** 「格式化」：把 JSON 参数缩进美化（JSON 太长的命令靠它才看得懂层级）。 */
-    private fun formatJsonFields(
-        context: Context,
-        binding: ca.xanan.top.databinding.DialogJsonEditorBinding
-    ) {
-        val spec = currentSpec ?: return
-        var changed = false
-        spec.params.filter { it.type == ParamType.JSON }.forEach { param ->
-            val edit = views[param.key] as? EditText ?: return@forEach
-            val raw = edit.text?.toString().orEmpty()
-            if (raw.isBlank()) return@forEach
-            if (TextComponent.validate(raw) == null) {
-                // 长命令里 JSON 用压缩形式更实用：基岩版对空格不敏感，
-                // 但聊天框输入长度有限，压掉空白能多塞几个组件。
-                val compact = TextComponent.compact(raw)
-                if (compact != raw) {
-                    edit.setText(compact)
-                    changed = true
-                }
-            }
-        }
-        if (!changed) {
-            Toast.makeText(context, R.string.json_format_done, Toast.LENGTH_SHORT).show()
-        }
-        refreshPreview(context, binding)
-    }
-
-    // =======================================================================
-    // 小工具
-    // =======================================================================
-
-    private fun rowParams(context: Context, heightDp: Int): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            if (heightDp == LinearLayout.LayoutParams.WRAP_CONTENT) {
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            } else {
-                dp(context, heightDp)
-            }
         )
+        // 预览区与错误行单独存，避免和输入状态互相触发重组。
+        val previewState = mutableStateOf("")
+        val errorState = mutableStateOf("")
 
-    private fun dp(context: Context, value: Int): Int =
-        (value * context.resources.displayMetrics.density).toInt()
+        /** 重新算预览与错误提示。任何一处改动都要走它。 */
+        fun refresh() {
+            val cur = state.value
+            val spec = specs.getOrNull(cur.specIndex)
+            if (spec == null) {
+                previewState.value = ""
+                errorState.value = ""
+                return
+            }
 
-    private fun Context.getColorCompat(resId: Int): Int =
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) getColor(resId)
-        else resources.getColor(resId)
+            val missing = spec.missingRequired(cur.values)
+            if (missing.isNotEmpty()) {
+                previewState.value = context.getString(R.string.json_empty_preview)
+                errorState.value = context.getString(
+                    R.string.json_missing_params,
+                    missing.joinToString("、") { it.label }
+                )
+                return
+            }
 
-    /** 极简 TextWatcher：只关心"内容变了"。 */
-    private class SimpleWatcher(private val onChanged: () -> Unit) :
-        android.text.TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-        override fun afterTextChanged(s: android.text.Editable?) = onChanged()
+            // JSON 参数先校验格式：与其生成一条游戏里报错的命令，不如当场拦住。
+            spec.params.filter { it.type == ParamType.JSON }.forEach { param ->
+                val raw = cur.values[param.key]
+                if (!raw.isNullOrBlank()) {
+                    val error = TextComponent.validate(raw)
+                    if (error != null) {
+                        previewState.value = context.getString(R.string.json_empty_preview)
+                        errorState.value = context.getString(R.string.json_invalid_json, error)
+                        return
+                    }
+                }
+            }
+
+            errorState.value = ""
+            previewState.value = spec.build(cur.values) ?: context.getString(R.string.json_empty_preview)
+        }
+
+        /** 生成命令；缺必填或 JSON 非法时返回 null。 */
+        fun buildCommand(): String? {
+            val cur = state.value
+            val spec = specs.getOrNull(cur.specIndex) ?: return null
+            if (spec.missingRequired(cur.values).isNotEmpty()) return null
+            spec.params.filter { it.type == ParamType.JSON }.forEach { param ->
+                val raw = cur.values[param.key]
+                if (!raw.isNullOrBlank() && TextComponent.validate(raw) != null) return null
+            }
+            return spec.build(cur.values)
+        }
+
+        refresh()
+
+        val view = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                CaTheme {
+                    JsonEditorScreen(
+                        state = state.value,
+                        specs = specs,
+                        preview = previewState.value,
+                        errorText = errorState.value,
+                        onSpecChange = { index ->
+                            val spec = specs.getOrNull(index)
+                            state.value = JsonUiState(
+                                specIndex = index,
+                                values = spec?.params?.associate { it.key to it.defaultValue }.orEmpty(),
+                            )
+                            refresh()
+                        },
+                        onValueChange = { key, value ->
+                            state.value = state.value.copy(values = state.value.values + (key to value))
+                            refresh()
+                        },
+                        onQuickComponent = { key, id ->
+                            insertComponent(state.value.values[key].orEmpty(), id)?.let { merged ->
+                                state.value = state.value.copy(values = state.value.values + (key to merged))
+                                refresh()
+                            }
+                        },
+                        onQuickSelector = { key, value ->
+                            state.value = state.value.copy(values = state.value.values + (key to value))
+                            refresh()
+                        },
+                        onTogglePicking = {
+                            state.value = state.value.copy(
+                                picking = !state.value.picking,
+                                query = "",
+                            )
+                        },
+                        onQueryChange = { state.value = state.value.copy(query = it) },
+                        onFormat = {
+                            // 「格式化」：把 JSON 参数压成紧凑形式。
+                            // 基岩版对空白不敏感，但聊天框输入长度有限，压掉空白能多塞几个组件。
+                            var changed = false
+                            val values = state.value.values.toMutableMap()
+                            specs.getOrNull(state.value.specIndex)?.params
+                                ?.filter { it.type == ParamType.JSON }
+                                ?.forEach { param ->
+                                    val raw = values[param.key].orEmpty()
+                                    if (raw.isNotBlank() && TextComponent.validate(raw) == null) {
+                                        val compact = TextComponent.compact(raw)
+                                        if (compact != raw) {
+                                            values[param.key] = compact
+                                            changed = true
+                                        }
+                                    }
+                                }
+                            if (!changed) {
+                                Toast.makeText(context, R.string.json_format_done, Toast.LENGTH_SHORT).show()
+                            } else {
+                                state.value = state.value.copy(values = values)
+                                refresh()
+                            }
+                        },
+                        onCopy = {
+                            val command = buildCommand()
+                            if (command == null) {
+                                Toast.makeText(context, R.string.json_empty_preview, Toast.LENGTH_SHORT).show()
+                            } else {
+                                ClipboardUtil.copy(context, command)
+                                ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
+                            }
+                        },
+                        onInsert = {
+                            val command = buildCommand()
+                            if (command == null) {
+                                Toast.makeText(context, R.string.json_empty_preview, Toast.LENGTH_SHORT).show()
+                            } else {
+                                hostBinding.commandInput.setText(command)
+                                hostBinding.commandInput.setSelection(command.length)
+                                ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding)
+                            }
+                        },
+                        onClose = { ca.xanan.top.ui.dialog.OverlayDialogs.dismiss(hostBinding) },
+                    )
+                }
+            }
+        }
+
+        ca.xanan.top.ui.dialog.OverlayDialogs.showCustom(hostBinding, view)
+    }
+
+    /**
+     * 把组件模板追加到已有的 JSON 内容后面。
+     *
+     * 规则（与旧的「组件速插」按钮一致）：
+     *  * 已经写过组件就补一个逗号；只有 `{` 或空气的时候不补；
+     *  * 输入框原本可能带着玩家自己打的 `{`，追加到它后面；
+     *  * 模板里的 `<占位>` 是留给玩家的，这里不动内容，只保证拼出来的 JSON 合法。
+     *
+     * @return 合并后的文本；找不到组件时返回 null
+     */
+    private fun insertComponent(current: String, componentId: String): String? {
+        val component = ComponentLibrary.find(componentId) ?: return null
+        val text = current.trim()
+        val needComma = text.isNotEmpty() && !text.endsWith("{") && !text.endsWith(",")
+        val piece = (if (needComma) "," else "") + component.template
+        val base = if (text.isEmpty()) "{" else text
+        return base + piece
     }
 }

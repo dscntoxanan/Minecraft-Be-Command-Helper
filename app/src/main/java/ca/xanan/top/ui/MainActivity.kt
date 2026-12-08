@@ -6,33 +6,49 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import ca.xanan.top.R
 import ca.xanan.top.data.CommandStore
-import ca.xanan.top.databinding.ActivityMainBinding
 import ca.xanan.top.service.PanelService
 import ca.xanan.top.service.PasteAccessibilityService
+import ca.xanan.top.ui.screen.MainScreen
+import ca.xanan.top.ui.screen.PermissionUiState
+import ca.xanan.top.ui.theme.CaTheme
 import ca.xanan.top.util.ClipboardUtil
 import kotlinx.coroutines.launch
 
 /**
- * 主界面（设置与引导页）。
+ * 主界面（设置与引导页）。界面部分已完全 Compose 化，见 [MainScreen]。
  *
- * 这个 App 的"主界面"其实不是命令面板 —— 面板是悬浮窗，不归 Activity 管。
+ * 这个 App 的「主界面」其实不是命令面板 —— 面板是悬浮窗，不归 Activity 管。
  * Activity 负责的是**把用户送进面板所需的三件事**：
  *
  *  1. 悬浮窗权限（Android 6+ 的 `SYSTEM_ALERT_WINDOW` 是特殊权限，必须跳设置页手动开）；
  *  2. 通知权限（Android 13+，前台服务常驻通知需要）；
  *  3. 无障碍服务（可选，开了才能一键粘进游戏）。
  *
- * 外加一个"立即启动面板"的按钮和历史统计。这样设计的好处是：权限没给全时，
+ * 外加一个「立即启动面板」的按钮和历史统计。这样设计的好处是：权限没给全时，
  * 用户在这里能看到**缺什么、为什么缺**，而不是点一下按钮毫无反应。
+ *
+ * ## 为什么权限状态用 `mutableStateOf` 而不是 `remember`
+ *
+ * 权限判定的结果来自系统（`Settings.canDrawOverlays` / `checkSelfPermission`），
+ * 只有 Activity 能可靠地重新查询（`onResume` 时用户可能刚从设置页回来）。
+ * Compose 侧只负责**显示**，所以状态提升到 Activity，用可变 State 反向驱动重组。
  */
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var binding: ActivityMainBinding
+    /** 三项权限状态 + 历史统计。Compose 观察这几个 State 自动重组。 */
+    private var uiState by mutableStateOf(PermissionUiState())
+
+    /** 历史条数与收藏条数文案，`CommandStore` 每次变更都会推新值。 */
+    private var statsText by mutableStateOf("")
 
     /** 悬浮窗权限结果回调：用户从设置页回来后立刻刷新状态。 */
     private val overlayPermissionLauncher = registerForActivityResult(
@@ -53,10 +69,24 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
 
-        setupActions()
+        // 统计文案先给个初值，避免首帧闪一下空串。
+        statsText = getString(R.string.stats_format, 0, 0)
+
+        setContent {
+            CaTheme {
+                MainScreen(
+                    state = uiState,
+                    statsText = statsText,
+                    onOverlayCardClick = { requestOverlayPermission() },
+                    onAccessibilityCardClick = { openAccessibilitySettings() },
+                    onStartPanelClick = { startPanelOrAskPermission() },
+                    onStopPanelClick = { stopPanel() },
+                    onQqGroupClick = { copyQqGroup() },
+                )
+            }
+        }
+
         observeStats()
         requestNotificationPermissionIfNeeded()
     }
@@ -67,48 +97,49 @@ class MainActivity : AppCompatActivity() {
         refreshPermissionState()
     }
 
-    private fun setupActions() {
-        binding.overlayPermissionCard.setOnClickListener { requestOverlayPermission() }
-        binding.accessibilityCard.setOnClickListener { openAccessibilitySettings() }
-
-        binding.startPanelButton.setOnClickListener {
-            if (canDrawOverlays()) {
-                PanelService.start(this, PanelService.ACTION_SHOW_PANEL)
-                // 面板已经浮在屏幕上了，把 Activity 退到后台，别挡着游戏。
-                moveTaskToBack(true)
-            } else {
-                Toast.makeText(this, R.string.toast_overlay_permission_required, Toast.LENGTH_LONG).show()
-                requestOverlayPermission()
-            }
-        }
-
-        binding.stopPanelButton.setOnClickListener {
-            PanelService.stop(this)
-            Toast.makeText(this, R.string.hint_panel_stopped, Toast.LENGTH_SHORT).show()
-        }
-
-        // 官方群：点一下把群号复制走，省得用户对着屏幕手抄十位数字。
-        binding.qqGroupCard.setOnClickListener {
-            val group = getString(R.string.qq_group_number)
-            ClipboardUtil.copy(this, group, getString(R.string.qq_group_title))
-            Toast.makeText(this, getString(R.string.qq_group_copied, group), Toast.LENGTH_SHORT).show()
-        }
-    }
-
     /** 历史条数与收藏条数实时更新。 */
     private fun observeStats() {
         lifecycleScope.launch {
             CommandStore.entries.collect { list ->
                 val favorites = list.count { it.favorite }
-                binding.statsText.text = getString(R.string.stats_format, list.size, favorites)
+                statsText = getString(R.string.stats_format, list.size, favorites)
             }
         }
     }
 
     /**
+     * 启动悬浮面板。
+     *
+     * 没有悬浮窗权限就直接引导去开，**不做「点了没反应」**——
+     * 那是用户最常报的问题之一。
+     */
+    private fun startPanelOrAskPermission() {
+        if (canDrawOverlays()) {
+            PanelService.start(this, PanelService.ACTION_SHOW_PANEL)
+            // 面板已经浮在屏幕上了，把 Activity 退到后台，别挡着游戏。
+            moveTaskToBack(true)
+        } else {
+            Toast.makeText(this, R.string.toast_overlay_permission_required, Toast.LENGTH_LONG).show()
+            requestOverlayPermission()
+        }
+    }
+
+    private fun stopPanel() {
+        PanelService.stop(this)
+        Toast.makeText(this, R.string.hint_panel_stopped, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 官方群：点一下把群号复制走，省得用户对着屏幕手抄十位数字。 */
+    private fun copyQqGroup() {
+        val group = getString(R.string.qq_group_number)
+        ClipboardUtil.copy(this, group, getString(R.string.qq_group_title))
+        Toast.makeText(this, getString(R.string.qq_group_copied, group), Toast.LENGTH_SHORT).show()
+    }
+
+    /**
      * 请求悬浮窗权限。
      *
-     * 注意不能用 `requestPermissions` —— `SYSTEM_ALERT_WINDOW` 属于"特殊权限"，
+     * 注意不能用 `requestPermissions` —— `SYSTEM_ALERT_WINDOW` 属于「特殊权限」，
      * 只能通过 `ACTION_MANAGE_OVERLAY_PERMISSION` 跳到系统设置页由用户手动开启。
      */
     private fun requestOverlayPermission() {
@@ -159,47 +190,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 把三项权限/服务的当前状态画到界面上。 */
+    /** 把三项权限/服务的当前状态重新算一遍，推给 Compose。 */
     private fun refreshPermissionState() {
-        val overlayOk = canDrawOverlays()
-        val accessibilityOk = PasteAccessibilityService.isReady()
-        val notificationOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-
-        binding.overlayPermissionState.text = getString(
-            if (overlayOk) R.string.state_granted else R.string.state_required
+        uiState = PermissionUiState(
+            overlayGranted = canDrawOverlays(),
+            accessibilityReady = PasteAccessibilityService.isReady(),
+            notificationGranted = notificationGranted(),
         )
-        binding.overlayPermissionState.setTextColor(
-            color(if (overlayOk) R.color.brand_teal else R.color.text_secondary)
-        )
-
-        binding.accessibilityState.text = getString(
-            if (accessibilityOk) R.string.state_enabled else R.string.state_optional
-        )
-        binding.accessibilityState.setTextColor(
-            color(if (accessibilityOk) R.color.brand_teal else R.color.text_secondary)
-        )
-
-        binding.notificationState.text = getString(
-            if (notificationOk) R.string.state_granted else R.string.state_recommended
-        )
-        binding.notificationState.setTextColor(
-            color(if (notificationOk) R.color.brand_teal else R.color.text_secondary)
-        )
-
-        // 悬浮窗权限是硬性前提：没有它按钮直接置灰，避免用户点了没反应。
-        binding.startPanelButton.isEnabled = overlayOk
     }
 
-    @Suppress("DEPRECATION")
-    private fun color(resId: Int): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            getColor(resId)
-        } else {
-            resources.getColor(resId)
-        }
+    private fun notificationGranted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
 }

@@ -41,7 +41,7 @@ class FixedRatioPanel @JvmOverloads constructor(
             // 内容高度量自己，内容不满屏就**不铺满**——表现就是"点了全屏但面板还是
             // 一小条"，只有窗口高度自己也变成 MATCH_PARENT 的那一瞬间才正常。
             // 实测踩过：本机 1080x2340 上全屏后 panel 仍是 ~1200px。
-            val available = MeasureSpec.getSize(heightMeasureSpec)
+            val available = contentSpace(heightMeasureSpec)
             if (available > 0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 super.onMeasure(
                     widthMeasureSpec,
@@ -53,7 +53,19 @@ class FixedRatioPanel @JvmOverloads constructor(
             return
         }
 
-        val available = MeasureSpec.getSize(heightMeasureSpec)
+        val available = contentSpace(heightMeasureSpec)
+
+        // ★ 键盘弹出时**不按比例**，直接铺满剩下的可用高度。
+        //
+        // 为什么：`applyWindowGeometry` 用 `paddingBottom = 键盘高度` 来避让键盘，
+        // 面板于是只剩 `屏幕高 - 键盘高` 这么点地方。横屏 1080 - 700 = 380，
+        // 再乘以 0.52 就只剩 197px —— 连标题栏(48dp≈163px)加输入栏(52dp≈176px)
+        // 都放不下，整块面板塌成一条白边，打字时候选完全看不见。
+        //
+        // 判断"键盘开着"用 `paddingBottom > 0` 而不是去读 IME 状态：这个 padding
+        // 本来就是 PanelService 专为键盘设的，是同一份事实的唯一来源。
+        val keyboardOpen = paddingBottom > 0
+
         val ratio = when (MeasureSpec.getMode(heightMeasureSpec)) {
             // 父容器给了确定高度才按比例算；UNSPECIFIED 时不用管，正常测量即可。
             MeasureSpec.EXACTLY, MeasureSpec.AT_MOST -> {
@@ -63,9 +75,11 @@ class FixedRatioPanel @JvmOverloads constructor(
             else -> resources.displayMetrics.heightPixels
         }
 
-        val target = (ratio * heightRatio).toInt()
-            .coerceAtLeast(dp(MIN_HEIGHT_DP))
-            .coerceAtMost(available)
+        val target = if (keyboardOpen) {
+            ratio
+        } else {
+            (ratio * heightRatio).toInt().coerceAtLeast(dp(MIN_HEIGHT_DP))
+        }.coerceAtMost(available)
 
         super.onMeasure(
             widthMeasureSpec,
@@ -75,6 +89,20 @@ class FixedRatioPanel @JvmOverloads constructor(
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * 父容器给的可用高度**减去自身上下内边距**。
+     *
+     * ⚠️ 这一步不能省。悬浮窗现在是「窗口恒定满屏 + 用 `paddingBottom` 避让键盘」
+     * （见 [ca.xanan.top.service.PanelService.applyWindowGeometry]），键盘弹出时
+     * `panel` 会被塞进 700px 左右的底部内边距 —— 而 measureSpec 里的高度仍是整屏。
+     *
+     * 直接拿整屏高度算比例的话：`1080 × 0.52 = 562`，可内容区只剩
+     * `562 - 700 = -138`，整个面板塌成一条，标题栏和输入框全看不见
+     * （实测：横屏打字时候选面板消失、只剩一条白边）。
+     */
+    private fun contentSpace(heightMeasureSpec: Int): Int =
+        (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0)
 
     private companion object {
         /**

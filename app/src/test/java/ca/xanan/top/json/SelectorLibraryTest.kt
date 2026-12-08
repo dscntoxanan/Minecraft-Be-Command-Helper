@@ -226,6 +226,8 @@ class SelectorLibraryTest {
         // Wiki：type=!creeper / family=!monster 都合法。
         // 没有这一步的话，选了 creeper 会把"排除"变成"只选"，语义正好相反。
         val typeNeg = complete("/give @e[type=!").items
+            // `,` 与 `]` 是结构候选（appendAtCaret），本来就不带叹号 —— 先剔掉
+            .filterNot { it.value == "," || it.value == "]" }
         assertTrue("应给取反候选", typeNeg.isNotEmpty())
         assertTrue("插入值应带叹号：${typeNeg.take(3).map { it.value }}", typeNeg.all { it.value.startsWith("!") })
         // ⚠️ 显示名也要带叹号：面板唯一显示英文的位置（detail）被"实体类型"占着，
@@ -233,6 +235,7 @@ class SelectorLibraryTest {
         assertTrue("显示名也要带叹号：${typeNeg.take(3).map { it.label }}", typeNeg.all { it.label.startsWith("!") })
 
         val familyNeg = complete("/give @e[family=!m").items
+            .filterNot { it.value == "," || it.value == "]" }
         assertTrue("应给 !monster：${familyNeg.map { it.value }}", familyNeg.any { it.value == "!monster" })
         assertTrue("不该给不带叹号的 monster", familyNeg.none { it.value == "monster" })
         assertTrue(
@@ -304,7 +307,9 @@ class SelectorLibraryTest {
         val result = complete(input)
         val item = result.items.firstOrNull { it.value == value }
         assertNotNull("`$input` 的候选里没有 `$value`，实际有：${result.items.map { it.value }}", item)
-        return CommandCompletion.apply(input, result, item!!).first
+        // 与真实 UI 一致：`CompletionPanel` 传的是 `appendSpace = !item.noSpace`。
+        // 少了这一步，`, ` 这种显式 noSpace 的候选会被多补一个空格。
+        return CommandCompletion.apply(input, result, item!!, appendSpace = !item.noSpace).first
     }
 
     @Test
@@ -337,5 +342,87 @@ class SelectorLibraryTest {
         val merged = pick("/give @s[ty", "type=")
         assertTrue("键没补对：$merged", merged.startsWith("/give @s[type="))
         assertTrue("选择器本体被吃掉了：$merged", merged.contains("@s["))
+    }
+
+    // ── 结构候选：` , ` 与 ` ] ` ────────────────────────────────────────────
+
+    @Test
+    fun `一个参数写完就给逗号和方括号`() {
+        val values = complete("/give @s[type=agent").items.map { it.value }
+        assertTrue("没给逗号：$values", "," in values)
+        assertTrue("没给方括号：$values", "]" in values)
+        // 结构候选要排在最前面，否则实体词表一长就被截断了
+        assertEquals("结构候选没排在最前：$values", ",", values.first())
+    }
+
+    @Test
+    fun `值还没写时不给方括号`() {
+        // `@s[type=` 是"还没填值"，这时给 `]` 会拼出 `@s[type=]` 这种非法选择器
+        val values = complete("/give @s[type=").items.map { it.value }
+        assertTrue("不该给方括号：$values", "]" !in values)
+        assertTrue("不该给逗号：$values", "," !in values)
+    }
+
+    @Test
+    fun `逗号补完能接着挑下一个参数`() {
+        val merged = pick("/give @s[type=agent", ",")
+        assertEquals("/give @s[type=agent,", merged)
+        // 逗号之后就该给参数名了（且已用过的 type 不再出现）
+        val next = complete(merged).items.map { it.value }
+        assertTrue("逗号后没给参数名：$next", next.any { it.endsWith("=") })
+        assertTrue("已用过的 type 又出现了：$next", "type=" !in next)
+    }
+
+    @Test
+    fun `方括号补完能回到命令的下一个参数`() {
+        val merged = pick("/give @s[type=agent", "]")
+        // 补空格是为了让 `]` 和后面的参数分开
+        assertEquals("/give @s[type=agent] ", merged)
+        // 选择器已闭合，不该再按"选择器里"出候选
+        val after = complete(merged)
+        assertTrue(
+            "方括号闭合后还在给选择器参数：${after.items.map { it.value }}",
+            after.items.none { it.value == "name=" } || after.currentParamIndex != 0,
+        )
+    }
+
+    @Test
+    fun `选择器写完就给方括号和空格`() {
+        val values = complete("/give @s").items.map { it.value }
+        assertTrue("没给方括号：$values", "[" in values)
+        assertTrue("没给空格：$values", " " in values)
+        assertEquals("方括号没排最前：$values", "[", values.first())
+    }
+
+    @Test
+    fun `还没打选择器变量时不给方括号和空格`() {
+        // `@` 刚打一半，这时给 `[` 会拼出 `@[` 这种半截东西
+        val values = complete("/give @").items.map { it.value }
+        assertTrue("不该给方括号：$values", "[" !in values)
+        assertTrue("不该给空格：$values", " " !in values)
+    }
+
+    @Test
+    fun `点方括号能进入参数语法`() {
+        val merged = pick("/give @s", "[")
+        assertEquals("/give @s[", merged)
+        val next = complete(merged).items.map { it.value }
+        assertTrue("方括号后没给参数名：$next", next.any { it.endsWith("=") })
+    }
+
+    @Test
+    fun `点空格能进入命令的下一个参数`() {
+        val merged = pick("/give @s", " ")
+        assertEquals("/give @s ", merged)
+        // 已过选择器，下一个参数是物品 ID
+        val next = complete(merged).items.map { it.value }
+        assertTrue("空格后没给物品：${next.take(5)}", next.any { it.contains("acacia") || it.contains("stone") || it.contains("apple") })
+    }
+
+    @Test
+    fun `方括号闭合后给空格不给方括号`() {
+        val values = complete("/give @s[type=agent]").items.map { it.value }
+        assertTrue("已经闭合了还给方括号：$values", "[" !in values)
+        assertTrue("没给空格：$values", " " in values)
     }
 }
