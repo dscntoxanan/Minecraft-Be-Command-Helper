@@ -131,7 +131,18 @@ object CommandCompletion {
         if (input.isBlank()) return Result(Stage.COMMAND_NAME)
 
         // 名字用 caret 而不是 cursor：避免与参数同名造成"自己初始化自己"的歧义。
-        val caret = cursor.coerceIn(0, input.length)
+        val rawCaret = cursor.coerceIn(0, input.length)
+
+        // ★ 光标之后到行尾只剩空格时，视同"光标已在末尾"。
+        //
+        // 站长报的「点了 `]` 还得再点一下才有物品 ID」就是这个：
+        // `]` 补全会在后面补一个空格，但光标留在 `]` 与那个空格**之间**，
+        // 于是 `head` 里没有尾随空格 → `trailingSpace = false` →
+        // 解析器认为"还在写选择器参数"，只肯给一个「结束选择器 ␣」让玩家再点一次。
+        //
+        // 玩家既然在 `]` 后面、后面又没有实质内容，意图就是"选择器写完了"，
+        // 直接按末尾处理即可。（也顺带覆盖"手打 `] ` 之后按 ← 退一格"的情形。）
+        val caret = if (input.substring(rawCaret).isBlank()) input.length else rawCaret
         // 只对光标之前的内容做补全 —— 玩家把光标移到中间改参数时，
         // 应该补的是"光标左侧那条命令"的下一个参数，而不是整行的最后一个参数。
         val head = input.substring(0, caret)
@@ -568,8 +579,22 @@ object CommandCompletion {
                 //    还没填"，这时点候选要换的是选择器类型（`@e[]`），不是填参数。
                 val inner = currentText.substring(bracket + 1, caretInToken).trimEnd(']')
                 if (inner.isEmpty()) {
-                    // 刚打出 `[`，里面什么都没写 —— 这是"想换选择器类型"。
-                    tokenEnd = (tokenStart + bracket).coerceIn(tokenStart, tokenEnd)
+                    // `[` 后面什么都没写，但有两种完全不同的意图，靠**光标左边紧邻的字符**区分：
+                    //   `@[]` 光标紧跟在 `]` 后面 → 括号已闭合，想换选择器类型（替换 `@` 本体）；
+                    //   `@s[` 光标紧跟在 `[` 后面 → 想填第一个参数名（**插入**）。
+                    //
+                    // ★★ 站长报的「参数补全也有目标选择器的bug」就是后一种：
+                    //    原来两种都走"替换 `@` 本体"，于是 `/give @s[` 点 `type`
+                    //    变成 `/give type[` —— 选择器被整个换掉了。
+                    val charBeforeCaret = currentText.getOrNull(caretInToken - 1)
+                    if (charBeforeCaret == ']') {
+                        // 括号已闭合：这是"想换选择器类型"。
+                        tokenEnd = (tokenStart + bracket).coerceIn(tokenStart, tokenEnd)
+                    } else {
+                        // 括号还没闭合：在光标处**纯插入**，不碰选择器本体。
+                        tokenStart = (tokenStart + caretInToken).coerceIn(0, cursor)
+                        tokenEnd = tokenStart
+                    }
                 } else {
                     // 已经开始写键值对了：只替换光标所在的这一段。
                     val comma = currentText.lastIndexOf(',', caretInToken - 1)
@@ -1264,7 +1289,13 @@ object CommandCompletion {
         val prefix = if (item.appendAtCaret) "" else result.prefix
         val tail = input.substring(end)
         // 后面紧跟着空格的，就不再多补一个。
-        var suffix = if (appendSpace && !tail.startsWith(" ")) " " else ""
+        //
+        // ★ 紧跟 `[` / `]` 时也不能补 —— 那是**同一个选择器 token 的延续**。
+        //   实测：`/give @[]` 点 `@s` 曾补成 `/give @s []`，
+        //   而正确形态是 `/give @s[]`（中间多一个空格，Minecraft 会当成
+        //   "选择器 `@s` + 下一个参数 `[]`"，整条命令作废）。
+        val tailIsSelectorBracket = tail.startsWith("[") || tail.startsWith("]")
+        var suffix = if (appendSpace && !tail.startsWith(" ") && !tailIsSelectorBracket) " " else ""
 
         // ⚠️ 「点了一个**什么都没替换掉**的候选」也要补空格。
         //

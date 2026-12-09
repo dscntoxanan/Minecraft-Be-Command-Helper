@@ -321,6 +321,25 @@ class SelectorLibraryTest {
     }
 
     @Test
+    fun `方括号后直接补参数名不会吃掉选择器本体`() {
+        // 站长报的「参数补全也有目标选择器的bug」：`/give @s[` 点 `type` 曾变成
+        // `/give type[` —— 因为光标紧跟 `[` 时三种情况被混成了一样，替换区间被截到 `[` 之前。
+        // 对照面（`@[]` 光标在 `]` 后点 `@e` 应换成 `@e[]`）由
+        // `CommandCompletionTest.已经打了左方括号时点选择器不会吃掉它` 覆盖。
+        val merged = pick("/give @s[", "type=")
+        assertTrue("@s 被吃掉了：$merged", merged.startsWith("/give @s[type="))
+        assertTrue("方括号丢了：$merged", merged.contains('['))
+    }
+
+    @Test
+    fun `改成其他选择器时方括号紧贴不加空格`() {
+        // 回归：`/give @[]` 点 `@s` 曾补成 `/give @s []`。
+        // 中间那个空格会让 Minecraft 把 `[]` 当成下一个参数，整条命令作废。
+        val merged = pick("/give @[]", "@s")
+        assertTrue("不该有空格：$merged", merged.startsWith("/give @s[]"))
+    }
+
+    @Test
     fun `在方括号里补值只替换等号右边的半截`() {
         val merged = pick("/give @s[type=zom", "zombie")
         assertTrue("旧值没被替换干净：$merged", merged.startsWith("/give @s[type=zombie"))
