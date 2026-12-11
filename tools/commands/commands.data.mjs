@@ -1,10 +1,11 @@
 // 基岩版命令的数据表 —— 由 gen-commands.mjs 编译成 CommandLibrary.kt
 //
 // 每条命令在这里是**一条数据**，只有生成逻辑特殊的才写 variants。
-// 参数简写：{ k:键, n:标签, t:类型, r:必填, d:默认值, c:固定候选, h:提示, s:词表候选 }
+// 参数简写：{ k:键, n:标签, t:类型, r:必填, d:默认值, c:固定候选, h:提示, s:词表候选,
+//            sv:内联候选值, sl:与 sv 一一对应的中文标签 }
 // 类型 t: text | long | number | bool | choice | json | selector（默认 text）
 // 词表候选 s: items | blocks | entities | effects | particles | sounds | gameModes
-//            | gamerules | blockStates | giveComponents
+//            | gamerules | blockStates | giveComponents | @commands（全部命令关键字）
 // 中文名 cn: 让玩家能打「/粒子」而不是「/particle」来找命令，见 COMMAND_CN。
 
 export const CAT = {
@@ -156,21 +157,17 @@ export const COMMAND_CN = {
   script: '脚本调试',
   scriptevent: '脚本事件',
   sendshowstoreoffer: '商店优惠',
-  set_movement_authority: '移动校验',
   setmaxplayers: '最大玩家数',
   spawnpoint: '个人出生点 / 设置重生点',
   stop: '停止服务器',
   testforblock: '检测方块',
   testforblocks: '检测区域方块',
   toggledownfall: '切换天气',
-  transfer: '转移服务器',
   worldbuilder: '世界建造者 / 编辑受限方块',
+  volumearea: '功能域（实验性）：添加 / 列出 / 移除长方体功能域',
 
   // 1.20 补齐（来源：命令助手 1.2.14 解密的 cmdlib）
-  blockdata: '方块数据 / 方块 NBT',
-  entitydata: '实体数据 / 实体 NBT',
   gettopsolidblock: '查询顶部方块 / 顶部方块',
-  defaultgamemode: '默认游戏模式 / 默认模式',
   globalpause: '全局暂停',
   getspawnpoint: '查询出生点',
   position: '坐标显示 / 开关坐标',
@@ -183,6 +180,7 @@ export const COMMAND_CN = {
   'bossbar set': 'Boss 血条 / 修改属性',
   'bossbar remove': 'Boss 血条 / 删除血条',
   'bossbar list': 'Boss 血条 / 列出血条',
+  bossbar: 'Boss 血条 / 血条',
   trigger: '触发器 / 玩家自触发',
   achievement: '成就 / 成就授予',
   world_age: '世界年龄',
@@ -190,16 +188,13 @@ export const COMMAND_CN = {
   clearrealmevents: 'Realm 事件 / 清除 Realm 事件',
   scoreboard: '计分板 / 记分板',
   time: '时间',
-  screenshake: '镜头抖动 / 晃动',
+  screenshake: '镜头抖动 / 晃动 / camerashake',
   music: '音乐',
   structure: '结构',
   dialogue: '对话',
   schedule: '计划任务 / 定时',
-  bossbar: 'Boss 血条 / 血条',
   permissions: '权限 / 服务器权限',
   recipes: '配方',
-  setmovementauthority: '移动校验',
-  transferserver: '转服 / 转移服务器',
 
 };
 
@@ -682,6 +677,13 @@ variant('playsound', '播放音效', CAT.fx, [
   { text: 'playsound' },
 ]);
 
+// ★ 2026-12-11 复核：`camera` **确认存在，不要删**。
+//     证据：原版 `minecraftpe-1.20.1.02.apk` 的语言包里有 `commands.camera.description`
+//     （第三方命令助手 1.2.14 的 cmdlib 里还有它 **21 种完整写法**，origin=1.20.20.22），
+//     网易版 `com.netease.x19` 的 zh_CN.lang 里也有同一条 →
+//     之前"网易列表没有 camera"的结论来自**网易官网那份 1.16.100 时代的旧命令页**，不可信。
+//     真机上 `/camera` 在**没开实验性开关**的世界里会提示未知命令，但命令本身是有的，
+//     所以保留并把提示写进 h。
 // ⚠️ 维基 BE camera 共 11 个子命令，老写法错了好几个地方：
 //      (a) mode 候选里有 `add` —— BE **没有**这个子命令；
 //      (b) `camera <player> fade <easeTime> <easeType>` 形式不存在；
@@ -689,17 +691,9 @@ variant('playsound', '播放音效', CAT.fx, [
 //      (c) `set` 必须跟 `<preset: string>`，老写法漏了；
 //      (d) easeType 用的是 Easing 枚举（linear / in_quad / out_circ / in_out_cubic… 共 31 个），
 //          不是 linear/in/out/inout 四个。
-//    维基原文（关键几条）：
-//      camera <players> clear
-//      camera <players> attach_to_entity <entity>   /  detach_from_entity
-//      camera <players> fade color <r> <g> <b>
-//      camera <players> fade time <fadeIn> <hold> <fadeOut> [color <r> <g> <b>]
-//      camera <players> fov_set <fov_value> [easeTime] [easeType]   /  fov_clear [...]
-//      camera <players> set <preset> ...
-//      camera <players> play_spline <name>   /  remove_target
 variant('camera', '镜头控制', CAT.fx, [
   { k: 'player', n: '玩家', t: 'selector', d: '@a' },
-  { k: 'mode', n: '子命令', t: 'choice', d: 'clear', c: ['clear', 'attach_to_entity', 'detach_from_entity', 'fade', 'fov_set', 'fov_clear', 'set', 'play_spline', 'remove_target'] },
+  { k: 'mode', n: '子命令', t: 'choice', d: 'clear', c: ['clear', 'attach_to_entity', 'detach_from_entity', 'fade', 'fov_set', 'fov_clear', 'set', 'play_spline', 'remove_target'], h: '需要世界开启实验性开关「相机视角」' },
   { k: 'fadeMode', n: 'fade 方式', t: 'choice', r: false, d: 'time', c: ['time', 'color'], h: 'fade 专用' },
   { k: 'fadeIn', n: '淡入秒数', t: 'number', r: false, d: '1' },
   { k: 'hold', n: '保持秒数', t: 'number', r: false, d: '1' },
@@ -746,7 +740,14 @@ variant('fog', '迷雾', CAT.fx, [
 
 // ── 镜头抖动（add / stop 合成一条）─────────────────────────────────
 //
-// 命令名按网易基岩版用 `screenshake`（国际版早期叫 camerashake）。
+// ★ 关键字是 `screenshake`（**2026-12-11 校正回来**）。
+//   证据（两份实测语言包，比官网旧页可靠）：
+//     · 原版 `minecraftpe-1.20.1.02.apk` → `commands.screenshake.description`
+//       =「以指定的强度和持续时间对玩家摄像机应用摇晃效果」
+//     · 网易版 `com.netease.x19` 的 zh_CN.lang → 同一条 `commands.screenshake.description`
+//   两版都是 **screenshake**；`camerashake` 在 cmdlib 的 110 条里**一次都没出现**，
+//   wiki 上 `camerashake` 是另一批资料的说法（Java 侧无此命令，属流传混淆）。
+//   → 用 screenshake，把 camerashake 留作别名兜住已经记住旧叫法的玩家。
 variant('screenshake', '镜头抖动', CAT.fx, [
   {
     k: 'action', n: '操作', t: 'choice', d: 'add',
@@ -822,28 +823,93 @@ tpl('xp', '经验值', CAT.player, [
 variant('execute', '条件执行', CAT.player, [
   {
     k: 'mode', n: '执行方式', t: 'choice', d: 'as',
-    c: ['as', 'as_at', 'at', 'positioned', 'if_block', 'if_entity', 'unless_entity', 'align', 'custom'],
-    l: ['换个执行者', '执行者+位置', '只换位置', '指定坐标', '方块条件', '实体存在', '实体不存在', '坐标对齐', '自己拼子命令'],
-    h: 'as=换个执行者；as_at=执行者+位置都换；positioned=指定坐标；' +
-      'if_block=坐标处的方块符合才执行；if_entity=实体存在才执行；unless_entity=发过来；' +
-      'align=坐标对齐到方块；custom=自己拼子命令',
+    // 顺序 = 面板上候选的顺序。`as`/`at` 是最高频的两个（换执行者、换位置），
+    // 排最前；`run`（= 什么都不改，`execute run X` 等价于 `X`）排到倒数第二个，
+    // 免得玩家第一眼看到的是一个"啥也不做"的选项。
+    c: ['as', 'at', 'as_at', 'positioned', 'if_block', 'if_blocks', 'if_entity', 'if_score',
+      'unless_entity', 'unless_blocks', 'align', 'run', 'custom'],
+    l: ['换个执行者', '只换位置', '执行者+位置', '指定坐标', '方块条件', '两块区域比对',
+      '实体存在', '计分板条件', '实体不存在', '两块区域不符', '坐标对齐', '直接执行', '自己拼子命令'],
+    // `v` = 点候选后**插进输入框的文本**（必须与 c 等长）。
+    // c 里的键是 build 用来挑模板的内部键，不能直接打进命令：
+    //   `if_block` 打出去游戏不认（正确写法是 `if block`，中间有空格）；
+    //   `as_at` 更不是一个词，它代表 `as <目标> at @s` 这个完整前缀。
+    // 所以这里逐条给出真正的游戏语法。
+    v: ['as', 'at', 'as @s at @s', 'positioned', 'if block', 'if blocks', 'if entity', 'if score',
+      'unless entity', 'unless blocks', 'align', 'run', 'as @s at @s '],
+    h: 'as=换个执行者；at=只换位置；as_at=两个都换；positioned=指定坐标；' +
+      'if_block=坐标处的方块符合才执行；if_blocks=两块区域逐格比对；if_entity=实体存在才执行；' +
+      'if_score=计分板分数满足条件；unless_* = 反过来的「不满足才执行」；' +
+      'align=坐标对齐到方块；run=直接执行；custom=自己拼子命令（会插一个示例前缀供你改）',
   },
-  { k: 'target', n: '目标', t: 'selector', r: false, d: '@s', s: 'entities', h: 'as / at / if entity 用' },
-  { k: 'x', n: 'X', r: false, d: '~' },
-  { k: 'y', n: 'Y', r: false, d: '~' },
-  { k: 'z', n: 'Z', r: false, d: '~' },
+  // ★ 这里**不能**写 `s: 'entities'`。
+  //   写了生成器会把 suggestions 填成 142 个实体 ID，于是 suggestionsFor 的第一步
+  //   （"参数显式声明的候选"优先）就直接返回实体表，永远走不到 ParamType.SELECTOR 分支
+  //   —— 结果就是 `/execute at ` 后面给的是 `agent`/`zombie` 这类实体名，
+  //   而不是 `@s`/`@e`/`@a` 选择器。站长报的「at 后面的选择器不能补全」就是这条。
+  //   选择器参数一律**不配 s**，交给 ParamType.SELECTOR 给 Suggest.selectors。
+  { k: 'target', n: '目标', t: 'selector', r: false, d: '@s', h: 'as / at / if entity 用' },
+  // ★ 坐标三个占位符共用一组候选：点 X 的那一条会**一次填完 x y z**
+  //   （插入文本自带空格，分词后正好占三个词）。
+  //   `~ ~ ~` = 原位置、`~ ~-1 ~` = 脚下方块、`^ ^ ^` / `^ ^ ^1` = 按朝向的本地坐标。
+  //   也允许只填单个数：数字照常能打。`~~~` 这种不带空格的写法分词后只占 X，
+  //   不会报错（只是要再补 Y/Z），所以候选里统一给带空格的整组。
+  { k: 'x', n: 'X', r: false, d: '~',
+    sv: ['~ ~ ~', '~ ~-1 ~', '^ ^ ^', '^ ^ ^1'],
+    sl: ['当前位置', '脚下方块', '朝向起点', '朝向前一格'],
+    h: '可点整组，也可手输数字；`~~~` 不写空格也认' },
+  { k: 'y', n: 'Y', r: false, d: '~',
+    sv: ['~', '~1', '~-1', '^', '^1'],
+    sl: ['与 X 同', '上一格', '脚下一格', '朝向基准', '朝向前一格'] },
+  { k: 'z', n: 'Z', r: false, d: '~',
+    sv: ['~', '~1', '^', '^1'],
+    sl: ['与 X 同', '前一格', '朝向基准', '朝向前一格'] },
   { k: 'block', n: '方块', r: false, d: 'stone', s: 'blocks', h: 'if block 用，如 stone / minecraft:diamond_ore' },
+  // ── if blocks 用：区域是「两个角 + 一个目标点」共三组坐标 ────────────────
+  //   基岩版：execute if blocks <起点 x y z> <终点 x y z> <比对目标 x y z> [all|masked] run …
+  //   起点复用上面的 x/y/z，这里补另外两组。
+  { k: 'x2', n: '终点 X', r: false, d: '~',
+    sv: ['~ ~ ~', '~ ~-1 ~', '~1 ~ ~1'],
+    sl: ['整组：当前位置', '整组：脚下方块', '整组：朝 +X 一格'],
+    h: 'if blocks 的第二个角；点一下整组填完 x2 y2 z2' },
+  { k: 'y2', n: '终点 Y', r: false, d: '~', h: '与终点 X 同' },
+  { k: 'z2', n: '终点 Z', r: false, d: '~', h: '与终点 X 同' },
+  { k: 'x3', n: '目标 X', r: false, d: '~',
+    sv: ['~ ~ ~'], sl: ['当前位置'],
+    h: '拿来和上面那块区域逐格比对的落点；点一下整组填完 x3 y3 z3' },
+  { k: 'y3', n: '目标 Y', r: false, d: '~', h: '与目标 X 同' },
+  { k: 'z3', n: '目标 Z', r: false, d: '~', h: '与目标 X 同' },
+  { k: 'scanMode', n: '比对模式', t: 'choice', d: 'all', c: ['all', 'masked'],
+    l: ['全部方块都比', '只比非空气方块'], h: 'masked = 目标区域里原本是空气的格子跳过' },
+  // ── if score 用 ────────────────────────────────────────────────────────
+  //   基岩版：execute if score <目标> <记分项> matches <范围> run …
+  //   （也支持 <目标> <记分项> < <目标2> <记分项2>，那种写法用「自定义子命令」档）
+  { k: 'objective', n: '记分项', r: false, d: 'scoreboard',
+    h: '已存在的计分板目标名，如 scoreboard / kills' },
+  { k: 'range', n: '分数范围', r: false, d: '1..',
+    sv: ['1..', '1', '..0', '0..10', '1..10'],
+    sl: ['至少 1 分', '正好 1 分', '小于等于 0', '0 到 10', '1 到 10'],
+    h: 'matches 后面写范围：1.. / ..0 / 5' },
   {
     k: 'prefix', n: '自定义子命令', r: false,
     h: '如 as @a at @s if block ~ ~-1 ~ stone（顺序必须是 align/anchored/as/at/facing/in/positioned/rotated）',
   },
-  { k: 'command', n: '要执行的命令', h: '如 say 你好；不用写开头的斜杠' },
+  // ★ run 后面要跟**完整的一条命令**：这里给全库命令关键字 + 中文名，
+  //   点一个就进到那条命令自己的参数补全里（引擎对 `execute … run` 之后是递归解析的）。
+  { k: 'command', n: '要执行的命令', s: '@commands', h: '如 say 你好；不用写开头的斜杠' },
 ], [
   { require: { mode: 'as' }, text: 'execute as {target} run {command}' },
   { require: { mode: 'as_at' }, text: 'execute as {target} at @s run {command}' },
   { require: { mode: 'at' }, text: 'execute at {target} run {command}' },
   { require: { mode: 'positioned' }, text: 'execute positioned {x} {y} {z} run {command}' },
   { require: { mode: 'if_block' }, text: 'execute if block {x} {y} {z} {block} run {command}' },
+  // if/unless blocks：两块区域逐格比对。三组坐标各占三个词，插入时由 sv 一次填满。
+  { require: { mode: 'if_blocks' },
+    text: 'execute if blocks {x} {y} {z} {x2} {y2} {z2} {x3} {y3} {z3} {scanMode} run {command}' },
+  { require: { mode: 'unless_blocks' },
+    text: 'execute unless blocks {x} {y} {z} {x2} {y2} {z2} {x3} {y3} {z3} {scanMode} run {command}' },
+  // if score：基岩版用 matches <范围> 形式（另一种 a op b 的写法用「自定义子命令」档）。
+  { require: { mode: 'if_score' }, text: 'execute if score {target} {objective} matches {range} run {command}' },
   { require: { mode: 'if_entity' }, text: 'execute if entity {target} run {command}' },
   { require: { mode: 'unless_entity' }, text: 'execute unless entity {target} run {command}' },
   { require: { mode: 'align' }, text: 'execute align xyz run {command}' },
@@ -1234,10 +1300,10 @@ tpl('scriptevent', '脚本事件', CAT.player, [
   { k: 'message', n: '消息内容', t: 'long', r: false },
 ], 'scriptevent {messageId} {{message}}');
 
-// ── 移动校验 ──────────────────────────────────────────────────────────────
-tpl('setmovementauthority', '移动校验', CAT.player, [
-  { k: 'authority', n: '校验方', t: 'choice', d: 'server', c: ['server', 'client'] },
-], 'setmovementauthority {authority}');
+// ⚠️ setmovementauthority 已删除（2026-12-11）：
+//    官方命令名是 `set_movement_authority`；而网易版核心库 libminecraftpe.so（323 MB）
+//    里 `setmovementauthority` 与 `set_movement_authority` **都是 0 次命中**，
+//    语言包里也只有文案没有命令。属于"照抄第三方 cmdlib 抄错了"的典型。
 
 // ── 最大玩家数 ────────────────────────────────────────────────────────────
 tpl('setmaxplayers', '最大玩家数', CAT.player, [
@@ -1279,43 +1345,57 @@ tpl('testforblocks', '检测区域', CAT.world, [
 // ── 切换天气 ──────────────────────────────────────────────────────────────
 tpl('toggledownfall', '切换天气', CAT.world, [], 'toggledownfall');
 
-// ── 转移服务器 ────────────────────────────────────────────────────────────
-// 维基 BE：`transfer <pfidOrMSA: string> <server: string> <port: int>`
-tpl('transferserver', '转移服务器', CAT.player, [
-  { k: 'player', n: '玩家标识', d: '@s', h: 'BE 写 pfid 或 MSA 标识' },
-  { k: 'server', n: '服务器地址', d: 'localhost' },
-  { k: 'port', n: '端口', t: 'number', d: '19132' },
-], 'transfer {player} {server} {port}');
+// ⚠️ transferserver 已删除（2026-12-11）：
+//    中国版官方文档明写「未加入 /transfer」，网易核心库 libminecraftpe.so 里
+//    `transferserver` **0 次命中**。原来那条的模板还写成了 `transfer {player} …`，
+//    实际会拼出 `transferserver transfer @s …` 这种双关键字（本来就不可能跑通）。
 
 // ── 世界建造者 ────────────────────────────────────────────────────────────
 tpl('worldbuilder', '世界建造者', CAT.world, [], 'worldbuilder');
+
+// ── 功能域（volumearea，实验性玩法）───────────────────────────────────────
+// 来源：第三方 cmdlib 的 `1.18.20.21_volumearea`（属于「实验性玩法命令库」分区），
+// 原始带 5 个 pattern：add_rect / list / remove_id / remove_pos / remove_all。
+// ⚠️ 实验性命令：需要在世界设置的「实验性玩法」里开启才可用；
+//    网易版核心库 libminecraftpe.so 里 `volumearea` 0 次命中（可能被实验开关包住），
+//    语言包里有 description，故按"保留待验"处理。
+variant('volumearea', '功能域', CAT.world, [
+  { k: 'action', n: '操作', t: 'choice', d: 'add', c: ['add', 'list', 'remove', 'remove_all'],
+    l: ['添加长方体功能域', '列出功能域', '移除功能域', '移除全部功能域'] },
+  { k: 'id', n: '功能域 ID', r: false, d: 'vol1', h: '添加时必填，自定义标识' },
+  { k: 'x', n: '起点 X', r: false, d: '~' }, { k: 'y', n: '起点 Y', r: false, d: '~' }, { k: 'z', n: '起点 Z', r: false, d: '~' },
+  { k: 'x2', n: '终点 X', r: false, d: '~1' }, { k: 'y2', n: '终点 Y', r: false, d: '~1' }, { k: 'z2', n: '终点 Z', r: false, d: '~1' },
+  { k: 'name', n: '区域名', r: false, h: '添加时是可选备注名；按名移除时填要移除的区域名' },
+  { k: 'by', n: '移除方式', t: 'choice', r: false, d: 'id', c: ['id', 'pos'],
+    l: ['按区域名', '按坐标位置'] },
+  { k: 'allDim', n: '范围', t: 'choice', r: false, d: '', c: ['', 'all-dimensions'],
+    l: ['当前维度', '全部维度'] },
+], [
+  { require: { action: 'add' }, text: 'volumearea add {id} {x} {y} {z} {x2} {y2} {z2} {{name}}' },
+  { require: { action: 'list' }, text: 'volumearea list {{allDim}}' },
+  { require: { action: 'remove', by: 'pos' }, text: 'volumearea remove {x} {y} {z}' },
+  { require: { action: 'remove', by: 'id' }, text: 'volumearea remove {name}' },
+  { text: 'volumearea remove_all' },
+]);
 
 // ══════════════════════════════════════════════════════════════════════════
 // 1.20 补齐（来源：命令助手 1.2.14 解密的 cmdlib，那批命令只有中文描述、
 //   没有参数结构，参数按基岩版官方语法手写。教育版 / 服务端专有的已剔除。）
 // ══════════════════════════════════════════════════════════════════════════
 
-// ── 方块数据标签 ──────────────────────────────────────────────────────────
-tpl('blockdata', '方块数据', CAT.world, [
-  { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
-  { k: 'data', n: '数据标签', t: 'long', h: '如告示牌 {"Text":"你好"}；内容里带空格时请自己加双引号' },
-], 'blockdata {x} {y} {z} {data}');
-
-// ── 实体数据标签 ──────────────────────────────────────────────────────────
-tpl('entitydata', '实体数据', CAT.entity, [
-  { k: 'target', n: '目标', t: 'selector', d: '@e' },
-  { k: 'data', n: '数据标签', t: 'long', h: '如 {"Health":10}；内容里带空格时请自己加双引号' },
-], 'entitydata {target} {data}');
+// ── 方块数据标签 / 实体数据标签：两条都已删除（2026-12-11）───────────────
+//    `blockdata`、`entitydata` 是 **Java 版专有**（NBT 编辑），基岩版从来没有对应命令：
+//    网易版核心库 libminecraftpe.so 里两者都 **0 次命中**，语言包也只有描述没有命令。
+//    基岩版要改方块用 `/setblock`、改实体用 `/summon` 或 `/replaceitem`。
 
 // ── 顶部实体方块 ──────────────────────────────────────────────────────────
 tpl('gettopsolidblock', '顶部实心方块', CAT.world, [
   { k: 'x', n: 'X', d: '~' }, { k: 'y', n: 'Y', d: '~' }, { k: 'z', n: 'Z', d: '~' },
 ], 'gettopsolidblock {x} {y} {z}');
 
-// ── 默认游戏模式 ──────────────────────────────────────────────────────────
-tpl('defaultgamemode', '默认游戏模式', CAT.player, [
-  { k: 'mode', n: '游戏模式', t: 'choice', d: 'survival', c: ['survival', 'creative', 'adventure', 'spectator'] },
-], 'defaultgamemode {mode}');
+// ⚠️ defaultgamemode 已删除（2026-12-11）：**Java 版专有**（改服务器默认游戏模式），
+//    基岩版没有对应命令（基岩用 server.properties 的 gamemode）。
+//    网易版核心库 libminecraftpe.so 里 `defaultgamemode` **0 次命中**。
 
 // ── 全游戏暂停 ────────────────────────────────────────────────────────────
 tpl('globalpause', '全局暂停', CAT.world, [
@@ -1345,8 +1425,13 @@ tpl('tagsfromitem', '物品标签', CAT.item, [
   { k: 'item', n: '物品 ID', s: 'items' },
 ], 'tagsfromitem {item}');
 
-// ── Boss 血条（4 个子命令拆开，与 structure save / music play 同一风格）──────
 // ── Boss 血条（add / set / remove / list 合成一条）────────────────────
+// ★ 2026-12-11 复核：**恢复**。之前按「Wiki 标 {{exclusive|java}}」删过，但两份实测数据都推翻它：
+//     原版 `minecraftpe-1.20.1.02.apk` 的语言包里有 `commands.bossbar.description`
+//     =「创建和修改 Boss 条」，网易版 `com.netease.x19` 的 zh_CN.lang 里也有同一条，
+//     且第三方命令助手 1.2.14 把它当成"只有语言包描述、没有参数语法"的一类收录。
+//     → 说明这条命令在基岩版里**是有描述的**，Wiki 的 java 标记只说明**参数语法**没公开。
+//     真机若提示未知命令，把本段注释保留、把 variant 注释掉即可（别整段删证据）。
 variant('bossbar', 'Boss 血条', CAT.text, [
   {
     k: 'action', n: '操作', t: 'choice', d: 'add',
@@ -1369,6 +1454,11 @@ variant('bossbar', 'Boss 血条', CAT.text, [
   { require: { action: 'add' }, text: 'bossbar add {id} {name}' },
   { text: 'bossbar list' },
 ]);
+
+// ⚠️ 保持删除（这两组在两份实测语言包里都**查不到**，不是"网易旧列表没有"）：
+//     `team` / `teammsg` / `tm` —— 用 tag + scoreboard 替代；
+//     `worldborder` —— 基岩版无对应命令；
+//     `forceload` —— 用 tickingarea 替代。
 
 // ── 触发器（计分板驱动的玩家自触发命令）──────────────────────────────────────
 variant('trigger', '触发器', CAT.score, [

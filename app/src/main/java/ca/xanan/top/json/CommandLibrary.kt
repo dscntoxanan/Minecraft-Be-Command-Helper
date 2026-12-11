@@ -53,6 +53,21 @@ data class CommandParam(
 )
 
 /**
+ * 一条命令的**一条语法模板**。
+ *
+ * 只有用 `variants` 声明的命令才有（execute / scoreboard / time / title …）。
+ * [text] 是原始模板，形如 `execute if block {x} {y} {z} {block} run {command}`；
+ * 补全引擎拿它做**逐词对齐**，算出"玩家现在打到第几个参数"。
+ *
+ * @param text    模板原文，`{key}` 是占位符，其余是字面量
+ * @param require 这条模板的触发条件（取自参数值），如 `mode = "if_block"`
+ */
+data class CommandVariant(
+    val text: String,
+    val require: Map<String, String> = emptyMap()
+)
+
+/**
  * 一条命令的"元数据 + 生成规则"。
  *
  * [build] 是纯函数：给一组参数值，产出可以直接粘进游戏的一整条命令。
@@ -104,6 +119,18 @@ data class CommandSpec(
      * 只在这一族被展示给用户选择时用到；为空时只显示关键字本身。
      */
     val variantNote: String = "",
+
+    /**
+     * 这条命令的**语法模板列表**（只有用 `variants` 声明的命令才有）。
+     *
+     * 存在的理由：有些命令的参数是"所有子命令的并集"（execute 有 8 个参数，
+     * 但任何一条具体写法只用到其中几个），补全若按**位置**数下标必然错位：
+     * `/execute positioned ` 的第 1 位被当成 target（给 `@s`/`@e`），
+     * 实际该填的是 x 坐标；`/execute if block ` 更是整体偏了两个位置。
+     *
+     * 这里把模板原样带出来，补全引擎就能逐词对齐字面量、直接算出下一个参数。
+     */
+    val variants: List<CommandVariant> = emptyList(),
 
     /** 生成命令。返回 null 表示参数不合法。 */
     val build: (Map<String, String>) -> String?
@@ -260,6 +287,13 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "20"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("titleraw {target} clear", require = mapOf("action" to "clear")),
+                CommandVariant("titleraw {target} reset", require = mapOf("action" to "reset")),
+                CommandVariant("titleraw {target} times {fadeIn|10} {stay|70} {fadeOut|20}", require = mapOf("action" to "times")),
+                CommandVariant("titleraw {target} {position} {json}", require = mapOf("0" to "json")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("action", "") == "clear") {
@@ -373,6 +407,13 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "20"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("title {target} clear", require = mapOf("action" to "clear")),
+                CommandVariant("title {target} reset", require = mapOf("action" to "reset")),
+                CommandVariant("title {target} times {fadeIn|10} {stay|70} {fadeOut|20}", require = mapOf("action" to "times")),
+                CommandVariant("title {target} {position} {text}", require = mapOf("0" to "text")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("action", "") == "clear") {
@@ -509,6 +550,11 @@ object CommandLibrary {
                     hint = "如 {\"item_name\":\"宝剑\"}",
                     suggestions = listOf("{\"item_name\":\"名刀·村正\"}", "{\"item_name\":\"宝剑\",\"enchantments\":[{\"id\":\"sharpness\",\"lvl\":5}]}", "{\"minecraft:can_destroy\":{\"blocks\":[\"dirt\"]}}")
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("give {target} {item} {amount|1} {data|0} {components}", require = mapOf("0" to "components")),
+                CommandVariant("give {target} {item} {amount|1}", require = mapOf("0" to "item")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.v("components").isNotEmpty()) {
@@ -606,6 +652,11 @@ object CommandLibrary {
                     type = ParamType.JSON,
                     required = false
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("replaceitem block {x} {y} {z} slot.container {slotId|0} {item} {{amount}} {{data}} {{components}}", require = mapOf("kind" to "block")),
+                CommandVariant("replaceitem entity {target} {slotType} {slotId|0} {item} {{amount}} {{data}} {{components}}", require = mapOf("0" to "target", "1" to "slotType", "2" to "item")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("kind", "") == "block") {
@@ -664,6 +715,10 @@ object CommandLibrary {
                     defaultValue = "-1",
                     hint = "填 -1 清除全部；填 0 只统计数量不清除"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("clear {target} {item} {data|0} {maxCount|-1}", require = mapOf("0" to "item")),
+                CommandVariant("clear {target}")
             )
         ) { v ->
             if (v.v("item").isNotEmpty()) {
@@ -781,6 +836,20 @@ object CommandLibrary {
                     label = "来源目标",
                     required = false
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("scoreboard objectives list", require = mapOf("branch" to "objectives", "action" to "list")),
+                CommandVariant("scoreboard objectives remove {objective}", require = mapOf("branch" to "objectives", "action" to "remove")),
+                CommandVariant("scoreboard objectives setdisplay belowname {objective}", require = mapOf("branch" to "objectives", "action" to "setdisplay", "slot" to "belowname")),
+                CommandVariant("scoreboard objectives setdisplay {slot} {objective} {order|ascending}", require = mapOf("branch" to "objectives", "action" to "setdisplay")),
+                CommandVariant("scoreboard objectives add {objective} {criteria|dummy}", require = mapOf("branch" to "objectives")),
+                CommandVariant("scoreboard players test {player} {objective} {min} {max}", require = mapOf("branch" to "players", "action" to "test")),
+                CommandVariant("scoreboard players operation {player} {objective} {operator} {source} {sourceObjective}", require = mapOf("branch" to "players", "action" to "operation")),
+                CommandVariant("scoreboard players random {player} {objective} {min} {max}", require = mapOf("branch" to "players", "action" to "random")),
+                CommandVariant("scoreboard players reset {player} {{objective}}", require = mapOf("branch" to "players", "action" to "reset")),
+                CommandVariant("scoreboard players list {{player}}", require = mapOf("branch" to "players", "action" to "list")),
+                CommandVariant("scoreboard players {action} {player} {objective} {score}", require = mapOf("branch" to "players")),
+                CommandVariant("scoreboard objectives list")
             )
         ) { v ->
             if (v.vOr("branch", "") == "objectives" && v.vOr("action", "") == "list") {
@@ -896,6 +965,11 @@ object CommandLibrary {
                     defaultValue = "replace",
                     choices = listOf("replace", "destroy", "keep")
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("setblock {x} {y} {z} {block} {states} {{mode}}", require = mapOf("0" to "block", "1" to "states")),
+                CommandVariant("setblock {x} {y} {z} {block} {{mode}}", require = mapOf("0" to "block")),
+                CommandVariant("setblock {x} {y} {z}")
             )
         ) { v ->
             if (v.v("block").isNotEmpty() && v.v("states").isNotEmpty()) {
@@ -975,6 +1049,11 @@ object CommandLibrary {
                     defaultValue = "replace",
                     choices = listOf("replace", "destroy", "hollow", "keep", "outline", "strict")
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("fill {x1} {y1} {z1} {x2} {y2} {z2} {block} {states} {{mode}}", require = mapOf("0" to "block", "1" to "states")),
+                CommandVariant("fill {x1} {y1} {z1} {x2} {y2} {z2} {block} {{mode}}", require = mapOf("0" to "block")),
+                CommandVariant("fill {x1} {y1} {z1} {x2} {y2} {z2}")
             )
         ) { v ->
             if (v.v("block").isNotEmpty() && v.v("states").isNotEmpty()) {
@@ -1115,6 +1194,12 @@ object CommandLibrary {
                     suggestions = listOf("daytime", "gametime", "day"),
                     suggestionLabels = listOf("当天时刻", "游戏刻", "天数")
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("time add {amount}", require = mapOf("action" to "add")),
+                CommandVariant("time query {query}", require = mapOf("action" to "query")),
+                CommandVariant("time set {value}", require = mapOf("0" to "value")),
+                CommandVariant("time set day")
             )
         ) { v ->
             if (v.vOr("action", "") == "add") {
@@ -1162,6 +1247,11 @@ object CommandLibrary {
                     required = false,
                     hint = "20 刻 = 1 秒；不填由游戏决定"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("weather query", require = mapOf("action" to "query")),
+                CommandVariant("weather {action} {duration}", require = mapOf("0" to "duration")),
+                CommandVariant("weather {action}")
             )
         ) { v ->
             if (v.vOr("action", "") == "query") {
@@ -1220,6 +1310,10 @@ object CommandLibrary {
                     label = "名称",
                     hint = "如 village、stronghold、cherry_grove"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("locate {feature} {name}", require = mapOf("0" to "name")),
+                CommandVariant("locate {feature}")
             )
         ) { v ->
             if (v.v("name").isNotEmpty()) {
@@ -1258,6 +1352,10 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "~"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("setworldspawn {x} {y} {z}", require = mapOf("0" to "x", "1" to "y", "2" to "z")),
+                CommandVariant("setworldspawn")
             )
         ) { v ->
             if (v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty()) {
@@ -1331,6 +1429,12 @@ object CommandLibrary {
                     required = false,
                     hint = "可选，方便以后按名字移除"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("tickingarea list", require = mapOf("mode" to "list")),
+                CommandVariant("tickingarea remove_all", require = mapOf("mode" to "remove_all")),
+                CommandVariant("tickingarea {mode} {from} {to} {{name}}", require = mapOf("0" to "from", "1" to "to")),
+                CommandVariant("tickingarea {mode}")
             )
         ) { v ->
             if (v.vOr("mode", "") == "list") {
@@ -1406,6 +1510,13 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "false"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("effect {target} clear", require = mapOf("mode" to "clear", "effect" to "")),
+                CommandVariant("effect {target} clear {effect}", require = mapOf("mode" to "clear")),
+                CommandVariant("effect {target} {effect} infinite {amplifier|0} {hideParticles|false}", require = mapOf("duration" to "infinite")),
+                CommandVariant("effect {target} {effect} {duration|30} {amplifier|0} {hideParticles|false}", require = mapOf("0" to "effect")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("mode", "") == "clear" && v.vOr("effect", "") == "") {
@@ -1485,6 +1596,13 @@ object CommandLibrary {
                     required = false,
                     hint = "直接写名字，支持 § 颜色代码；不要写 JSON"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("summon {entity} {x} {y} {z} {{yRot}} {{xRot}} {spawnEvent} {nameTag}", require = mapOf("0" to "entity", "1" to "spawnEvent", "2" to "nameTag")),
+                CommandVariant("summon {entity} {x} {y} {z} {{yRot}} {{xRot}} {nameTag}", require = mapOf("0" to "entity", "1" to "nameTag")),
+                CommandVariant("summon {entity} {x} {y} {z} {{yRot}} {{xRot}} {spawnEvent}", require = mapOf("0" to "entity", "1" to "spawnEvent")),
+                CommandVariant("summon {entity} {x} {y} {z} {{yRot}} {{xRot}}", require = mapOf("0" to "entity")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.v("entity").isNotEmpty() && v.v("spawnEvent").isNotEmpty() && v.v("nameTag").isNotEmpty()) {
@@ -1606,6 +1724,11 @@ object CommandLibrary {
                     required = false,
                     hint = "list 时不用填"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("tag {target} list", require = mapOf("action" to "list")),
+                CommandVariant("tag {target} {action} {name}", require = mapOf("0" to "target", "1" to "name")),
+                CommandVariant("tag {target} {action}")
             )
         ) { v ->
             if (v.vOr("action", "") == "list") {
@@ -1716,6 +1839,14 @@ object CommandLibrary {
                     label = "名称",
                     required = false
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("ride {riders} stop_riding", require = mapOf("mode" to "stop_riding")),
+                CommandVariant("ride {riders} evict_riders", require = mapOf("mode" to "evict_riders")),
+                CommandVariant("ride {riders} summon_rider {entityType} {{spawnEvent}} {{nameTag}}", require = mapOf("mode" to "summon_rider")),
+                CommandVariant("ride {riders} summon_ride {entityType} {{rideRules}} {{spawnEvent}} {{nameTag}}", require = mapOf("mode" to "summon_ride")),
+                CommandVariant("ride {riders} start_riding {ride} {{teleportRules}} {{howToFill}}", require = mapOf("0" to "ride")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("mode", "") == "stop_riding") {
@@ -1899,6 +2030,11 @@ object CommandLibrary {
                     required = false,
                     hint = "可选，越小传得越远"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("playsound {sound} {target} {x} {y} {z} {volume|1} {pitch|1} {minimumVolume}", require = mapOf("0" to "sound", "1" to "minimumVolume")),
+                CommandVariant("playsound {sound} {target} {x} {y} {z} {volume|1} {pitch|1}", require = mapOf("0" to "sound")),
+                CommandVariant("playsound")
             )
         ) { v ->
             if (v.v("sound").isNotEmpty() && v.v("minimumVolume").isNotEmpty()) {
@@ -1934,7 +2070,8 @@ object CommandLibrary {
                     label = "子命令",
                     type = ParamType.CHOICE,
                     defaultValue = "clear",
-                    choices = listOf("clear", "attach_to_entity", "detach_from_entity", "fade", "fov_set", "fov_clear", "set", "play_spline", "remove_target")
+                    choices = listOf("clear", "attach_to_entity", "detach_from_entity", "fade", "fov_set", "fov_clear", "set", "play_spline", "remove_target"),
+                    hint = "需要世界开启实验性开关「相机视角」"
                 ),
                 CommandParam(
                     key = "fadeMode",
@@ -2027,6 +2164,19 @@ object CommandLibrary {
                     required = false,
                     hint = "play_spline 专用"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("camera {player} attach_to_entity {entity}", require = mapOf("mode" to "attach_to_entity")),
+                CommandVariant("camera {player} detach_from_entity", require = mapOf("mode" to "detach_from_entity")),
+                CommandVariant("camera {player} remove_target", require = mapOf("mode" to "remove_target")),
+                CommandVariant("camera {player} fov_clear {{easeTime}} {{easeType}}", require = mapOf("mode" to "fov_clear")),
+                CommandVariant("camera {player} fov_set {fov|70} {{easeTime}} {{easeType}}", require = mapOf("mode" to "fov_set")),
+                CommandVariant("camera {player} play_spline {spline}", require = mapOf("mode" to "play_spline")),
+                CommandVariant("camera {player} set {preset}", require = mapOf("mode" to "set")),
+                CommandVariant("camera {player} fade color {red|0} {green|0} {blue|0}", require = mapOf("mode" to "fade", "fadeMode" to "color")),
+                CommandVariant("camera {player} fade time {fadeIn|1} {hold|1} {fadeOut|1}", require = mapOf("mode" to "fade")),
+                CommandVariant("camera {player} clear", require = mapOf("mode" to "clear")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("mode", "") == "attach_to_entity") {
@@ -2129,6 +2279,11 @@ object CommandLibrary {
                     label = "自定义标识",
                     hint = "自己起的名字，移除时按它来找；两端都要填"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("fog {target} delete {userId}", require = mapOf("mode" to "delete")),
+                CommandVariant("fog {target} push {fogId} {userId}", require = mapOf("0" to "fogId")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("mode", "") == "delete") {
@@ -2150,7 +2305,7 @@ object CommandLibrary {
             keyword = "screenshake",
             description = "镜头抖动",
             category = "特效与音效",
-            aliases = listOf("镜头抖动", "晃动"),
+            aliases = listOf("镜头抖动", "晃动", "camerashake"),
             params = listOf(
                 CommandParam(
                     key = "action",
@@ -2191,6 +2346,10 @@ object CommandLibrary {
                     suggestions = listOf("positional", "rotational"),
                     suggestionLabels = listOf("位置", "视角")
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("screenshake stop {player}", require = mapOf("action" to "stop")),
+                CommandVariant("screenshake add {player} {intensity} {seconds} {shakeType|positional}")
             )
         ) { v ->
             if (v.vOr("action", "") == "stop") {
@@ -2282,6 +2441,13 @@ object CommandLibrary {
                     suggestions = listOf("play_once", "loop"),
                     suggestionLabels = listOf("单次", "循环")
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("music stop {{fadeSeconds}}", require = mapOf("action" to "stop")),
+                CommandVariant("music volume {volume}", require = mapOf("action" to "volume")),
+                CommandVariant("music queue {track} {{volume}} {{fadeSeconds}} {{repeatMode}}", require = mapOf("action" to "queue")),
+                CommandVariant("music play {track} {{volume}} {{fadeSeconds}} {{repeatMode}}", require = mapOf("action" to "play")),
+                CommandVariant("music stop")
             )
         ) { v ->
             if (v.vOr("action", "") == "stop") {
@@ -2388,10 +2554,10 @@ object CommandLibrary {
                     label = "执行方式",
                     type = ParamType.CHOICE,
                     defaultValue = "as",
-                    choices = listOf("as", "as_at", "at", "positioned", "if_block", "if_entity", "unless_entity", "align", "custom"),
-                    hint = "as=换个执行者；as_at=执行者+位置都换；positioned=指定坐标；if_block=坐标处的方块符合才执行；if_entity=实体存在才执行；unless_entity=发过来；align=坐标对齐到方块；custom=自己拼子命令",
-                    suggestions = listOf("as", "as_at", "at", "positioned", "if_block", "if_entity", "unless_entity", "align", "custom"),
-                    suggestionLabels = listOf("换个执行者", "执行者+位置", "只换位置", "指定坐标", "方块条件", "实体存在", "实体不存在", "坐标对齐", "自己拼子命令")
+                    choices = listOf("as", "at", "as_at", "positioned", "if_block", "if_blocks", "if_entity", "if_score", "unless_entity", "unless_blocks", "align", "run", "custom"),
+                    hint = "as=换个执行者；at=只换位置；as_at=两个都换；positioned=指定坐标；if_block=坐标处的方块符合才执行；if_blocks=两块区域逐格比对；if_entity=实体存在才执行；if_score=计分板分数满足条件；unless_* = 反过来的「不满足才执行」；align=坐标对齐到方块；run=直接执行；custom=自己拼子命令（会插一个示例前缀供你改）",
+                    suggestions = listOf("as", "at", "as @s at @s", "positioned", "if block", "if blocks", "if entity", "if score", "unless entity", "unless blocks", "align", "run", "as @s at @s "),
+                    suggestionLabels = listOf("换个执行者", "只换位置", "执行者+位置", "指定坐标", "方块条件", "两块区域比对", "实体存在", "计分板条件", "实体不存在", "两块区域不符", "坐标对齐", "直接执行", "自己拼子命令")
                 ),
                 CommandParam(
                     key = "target",
@@ -2399,27 +2565,32 @@ object CommandLibrary {
                     type = ParamType.SELECTOR,
                     required = false,
                     defaultValue = "@s",
-                    hint = "as / at / if entity 用",
-                    suggestions = Suggest.entities.map { it.id },
-                    suggestionLabels = Suggest.entities.map { it.name }
+                    hint = "as / at / if entity 用"
                 ),
                 CommandParam(
                     key = "x",
                     label = "X",
                     required = false,
-                    defaultValue = "~"
+                    defaultValue = "~",
+                    hint = "可点整组，也可手输数字；`~~~` 不写空格也认",
+                    suggestions = listOf("~ ~ ~", "~ ~-1 ~", "^ ^ ^", "^ ^ ^1"),
+                    suggestionLabels = listOf("当前位置", "脚下方块", "朝向起点", "朝向前一格")
                 ),
                 CommandParam(
                     key = "y",
                     label = "Y",
                     required = false,
-                    defaultValue = "~"
+                    defaultValue = "~",
+                    suggestions = listOf("~", "~1", "~-1", "^", "^1"),
+                    suggestionLabels = listOf("与 X 同", "上一格", "脚下一格", "朝向基准", "朝向前一格")
                 ),
                 CommandParam(
                     key = "z",
                     label = "Z",
                     required = false,
-                    defaultValue = "~"
+                    defaultValue = "~",
+                    suggestions = listOf("~", "~1", "^", "^1"),
+                    suggestionLabels = listOf("与 X 同", "前一格", "朝向基准", "朝向前一格")
                 ),
                 CommandParam(
                     key = "block",
@@ -2431,6 +2602,78 @@ object CommandLibrary {
                     suggestionLabels = Suggest.blocks.map { it.name }
                 ),
                 CommandParam(
+                    key = "x2",
+                    label = "终点 X",
+                    required = false,
+                    defaultValue = "~",
+                    hint = "if blocks 的第二个角；点一下整组填完 x2 y2 z2",
+                    suggestions = listOf("~ ~ ~", "~ ~-1 ~", "~1 ~ ~1"),
+                    suggestionLabels = listOf("整组：当前位置", "整组：脚下方块", "整组：朝 +X 一格")
+                ),
+                CommandParam(
+                    key = "y2",
+                    label = "终点 Y",
+                    required = false,
+                    defaultValue = "~",
+                    hint = "与终点 X 同"
+                ),
+                CommandParam(
+                    key = "z2",
+                    label = "终点 Z",
+                    required = false,
+                    defaultValue = "~",
+                    hint = "与终点 X 同"
+                ),
+                CommandParam(
+                    key = "x3",
+                    label = "目标 X",
+                    required = false,
+                    defaultValue = "~",
+                    hint = "拿来和上面那块区域逐格比对的落点；点一下整组填完 x3 y3 z3",
+                    suggestions = listOf("~ ~ ~"),
+                    suggestionLabels = listOf("当前位置")
+                ),
+                CommandParam(
+                    key = "y3",
+                    label = "目标 Y",
+                    required = false,
+                    defaultValue = "~",
+                    hint = "与目标 X 同"
+                ),
+                CommandParam(
+                    key = "z3",
+                    label = "目标 Z",
+                    required = false,
+                    defaultValue = "~",
+                    hint = "与目标 X 同"
+                ),
+                CommandParam(
+                    key = "scanMode",
+                    label = "比对模式",
+                    type = ParamType.CHOICE,
+                    defaultValue = "all",
+                    choices = listOf("all", "masked"),
+                    hint = "masked = 目标区域里原本是空气的格子跳过",
+                    suggestions = listOf("all", "masked"),
+                    suggestionLabels = listOf("全部方块都比", "只比非空气方块")
+                ),
+                CommandParam(
+                    key = "objective",
+                    label = "记分项",
+                    required = false,
+                    defaultValue = "scoreboard",
+                    hint = "已存在的计分板目标名，如 scoreboard / kills"
+                ),
+                CommandParam(
+                    key = "range",
+                    label = "分数范围",
+                    required = false,
+                    defaultValue = "1..",
+                    hint = "matches 后面写范围：1.. / ..0 / 5",
+                    suggestions = listOf("1..", "1", "..0", "0..10", "1..10"),
+                    suggestionLabels = listOf("至少 1 分", "正好 1 分", "小于等于 0", "0 到 10", "1 到 10")
+                ),
+                CommandParam(
                     key = "prefix",
                     label = "自定义子命令",
                     required = false,
@@ -2439,8 +2682,25 @@ object CommandLibrary {
                 CommandParam(
                     key = "command",
                     label = "要执行的命令",
-                    hint = "如 say 你好；不用写开头的斜杠"
+                    hint = "如 say 你好；不用写开头的斜杠",
+                    suggestions = listOf("titleraw", "tellraw", "title", "say", "tell", "me", "give", "replaceitem", "clear", "scoreboard", "setblock", "fill", "clone", "time", "weather", "difficulty", "locate", "setworldspawn", "gamerule", "tickingarea", "effect", "summon", "kill", "damage", "tag", "testfor", "ride", "tp", "particle", "playsound", "camera", "fog", "screenshake", "stopsound", "music", "gamemode", "xp", "execute", "spreadplayers", "inputpermission", "structure", "dialogue", "reload", "function", "schedule", "help", "ability", "allowlist", "aimassist", "daylock", "clearspawnpoint", "wsserver", "controlscheme", "op", "deop", "permissions", "enchant", "event", "gametips", "hud", "immutableworld", "kick", "list", "loot", "mobevent", "place", "playanimation", "recipes", "reloadconfig", "save", "scriptevent", "setmaxplayers", "spawnpoint", "stop", "testforblock", "testforblocks", "toggledownfall", "worldbuilder", "volumearea", "gettopsolidblock", "globalpause", "getspawnpoint", "position", "closechat", "getlocalplayername", "getchunks", "itemswithtag", "tagsfromitem", "bossbar", "trigger", "achievement", "world_age", "spawnParticleEmitter", "clearrealmevents"),
+                    suggestionLabels = listOf("JSON 标题", "JSON 消息", "标题", "系统广播", "私聊", "动作发言", "给予物品", "替换物品", "清除物品", "计分板", "放置方块", "填充", "复制区域", "时间", "天气", "游戏难度", "定位", "世界出生点", "游戏规则", "常加载区域", "状态效果", "生成实体", "清除实体", "造成伤害", "实体标签", "检测实体", "骑乘", "传送", "粒子效果", "播放音效", "镜头控制", "迷雾", "镜头抖动", "停止音效", "音乐", "游戏模式", "经验值", "条件执行", "随机散布", "输入权限", "结构", "对话", "重载", "执行函数", "计划任务", "命令帮助", "玩家能力", "白名单", "瞄准辅助", "永昼锁定", "清除出生点", "WebSocket 服务器", "相机控制方案", "设为管理员", "撤销管理员", "服务器权限", "附魔", "实体事件", "游戏提示", "HUD 元素", "锁定世界", "踢出玩家", "在线玩家", "战利品", "生物事件", "放置地物", "播放动画", "配方", "重载配置", "存档备份", "脚本事件", "最大玩家数", "个人出生点", "停止服务器", "检测方块", "检测区域", "切换天气", "世界建造者", "功能域", "顶部实心方块", "全局暂停", "获取出生点", "坐标开关", "关闭聊天", "本地玩家名", "已加载区块", "带标签物品", "物品标签", "Boss 血条", "触发器", "成就", "世界年龄", "粒子发射器", "Realm 事件")
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("execute as {target} run {command}", require = mapOf("mode" to "as")),
+                CommandVariant("execute as {target} at @s run {command}", require = mapOf("mode" to "as_at")),
+                CommandVariant("execute at {target} run {command}", require = mapOf("mode" to "at")),
+                CommandVariant("execute positioned {x} {y} {z} run {command}", require = mapOf("mode" to "positioned")),
+                CommandVariant("execute if block {x} {y} {z} {block} run {command}", require = mapOf("mode" to "if_block")),
+                CommandVariant("execute if blocks {x} {y} {z} {x2} {y2} {z2} {x3} {y3} {z3} {scanMode} run {command}", require = mapOf("mode" to "if_blocks")),
+                CommandVariant("execute unless blocks {x} {y} {z} {x2} {y2} {z2} {x3} {y3} {z3} {scanMode} run {command}", require = mapOf("mode" to "unless_blocks")),
+                CommandVariant("execute if score {target} {objective} matches {range} run {command}", require = mapOf("mode" to "if_score")),
+                CommandVariant("execute if entity {target} run {command}", require = mapOf("mode" to "if_entity")),
+                CommandVariant("execute unless entity {target} run {command}", require = mapOf("mode" to "unless_entity")),
+                CommandVariant("execute align xyz run {command}", require = mapOf("mode" to "align")),
+                CommandVariant("execute {prefix} run {command}", require = mapOf("mode" to "custom")),
+                CommandVariant("execute run {command}")
             )
         ) { v ->
             if (v.vOr("mode", "") == "as") {
@@ -2471,6 +2731,24 @@ object CommandLibrary {
                 if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("block").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
                 val sb = StringBuilder("execute")
                 sb.append(" ").append("if block " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("block") + " run " + v.v("command"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("mode", "") == "if_blocks") {
+                if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("x2").isNotEmpty() && v.v("y2").isNotEmpty() && v.v("z2").isNotEmpty() && v.v("x3").isNotEmpty() && v.v("y3").isNotEmpty() && v.v("z3").isNotEmpty() && v.v("scanMode").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("execute")
+                sb.append(" ").append("if blocks " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2") + " " + v.v("x3") + " " + v.v("y3") + " " + v.v("z3") + " " + v.v("scanMode") + " run " + v.v("command"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("mode", "") == "unless_blocks") {
+                if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("x2").isNotEmpty() && v.v("y2").isNotEmpty() && v.v("z2").isNotEmpty() && v.v("x3").isNotEmpty() && v.v("y3").isNotEmpty() && v.v("z3").isNotEmpty() && v.v("scanMode").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("execute")
+                sb.append(" ").append("unless blocks " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2") + " " + v.v("x3") + " " + v.v("y3") + " " + v.v("z3") + " " + v.v("scanMode") + " run " + v.v("command"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("mode", "") == "if_score") {
+                if (!(v.v("target").isNotEmpty() && v.v("objective").isNotEmpty() && v.v("range").isNotEmpty() && v.v("command").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("execute")
+                sb.append(" ").append("if score " + v.v("target") + " " + v.v("objective") + " matches " + v.v("range") + " run " + v.v("command"))
                 return@CommandSpec sb.toString()
             }
             if (v.vOr("mode", "") == "if_entity") {
@@ -2579,6 +2857,11 @@ object CommandLibrary {
                     defaultValue = "disabled",
                     choices = listOf("enabled", "disabled")
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("inputpermission query {target} {permission}", require = mapOf("action" to "query")),
+                CommandVariant("inputpermission set {target} {permission} {state}", require = mapOf("0" to "target", "1" to "permission", "2" to "state")),
+                CommandVariant("inputpermission query @a movement")
             )
         ) { v ->
             if (v.vOr("action", "") == "query") {
@@ -2708,6 +2991,12 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "true"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("structure delete {name}", require = mapOf("action" to "delete")),
+                CommandVariant("structure load {name} {x} {y} {z} {{rotation}} {{mirror}} {{animationMode}} {{animationSeconds}} {{includeEntities}} {{includeBlocks}}", require = mapOf("action" to "load")),
+                CommandVariant("structure save {name} {from} {to} {{includeEntities}} {{saveMode}} {{includeBlocks}}", require = mapOf("action" to "save")),
+                CommandVariant("structure save {name} {from} {to}")
             )
         ) { v ->
             if (v.vOr("action", "") == "delete") {
@@ -2777,6 +3066,10 @@ object CommandLibrary {
                     required = false,
                     hint = "留空 = 用 NPC 自带的对话"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("dialogue change {npc} {sceneTag} {{player}}", require = mapOf("action" to "change")),
+                CommandVariant("dialogue open {npc} {player} {{sceneTag}}")
             )
         ) { v ->
             if (v.vOr("action", "") == "change") {
@@ -2897,6 +3190,14 @@ object CommandLibrary {
                     label = "区块 Z",
                     required = false
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("schedule delay clear {name}", require = mapOf("branch" to "delay", "action" to "clear")),
+                CommandVariant("schedule delay add {name} {delay} {{mode}}", require = mapOf("branch" to "delay", "action" to "add")),
+                CommandVariant("schedule on_area_loaded clear tickingarea {name} {{chunkX}} {{chunkZ}}", require = mapOf("branch" to "on_area_loaded", "action" to "clear", "kind" to "tickingarea")),
+                CommandVariant("schedule on_area_loaded clear function {name}", require = mapOf("branch" to "on_area_loaded", "action" to "clear")),
+                CommandVariant("schedule on_area_loaded add circle {circle} {name}", require = mapOf("branch" to "on_area_loaded", "action" to "add")),
+                CommandVariant("schedule delay add mypack:start 20")
             )
         ) { v ->
             if (v.vOr("branch", "") == "delay" && v.vOr("action", "") == "clear") {
@@ -2956,6 +3257,10 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "1"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("help {command}", require = mapOf("0" to "command")),
+                CommandVariant("help {page|1}")
             )
         ) { v ->
             if (v.v("command").isNotEmpty()) {
@@ -3023,6 +3328,12 @@ object CommandLibrary {
                     required = false,
                     hint = "add / remove 时填；不需要玩家在线"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("allowlist list", require = mapOf("mode" to "list")),
+                CommandVariant("allowlist reload", require = mapOf("mode" to "reload")),
+                CommandVariant("allowlist {mode} {name}", require = mapOf("0" to "name")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("mode", "") == "list") {
@@ -3266,6 +3577,12 @@ object CommandLibrary {
                     required = false,
                     hint = "如 member / operator / visitor"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("permissions list", require = mapOf("mode" to "list")),
+                CommandVariant("permissions reload", require = mapOf("mode" to "reload")),
+                CommandVariant("permissions set {player} {{level}}", require = mapOf("0" to "player")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("mode", "") == "list") {
@@ -3532,6 +3849,13 @@ object CommandLibrary {
                     defaultValue = "@e",
                     hint = "source 选 kill 时填"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("loot {targetMode} {player} kill {entity}", require = mapOf("sourceMode" to "kill")),
+                CommandVariant("loot {targetMode} {player} mine {x} {y} {z} {{tool}}", require = mapOf("sourceMode" to "mine")),
+                CommandVariant("loot give {player} loot {table}", require = mapOf("targetMode" to "give")),
+                CommandVariant("loot {targetMode} {x} {y} {z} loot {table}", require = mapOf("0" to "x")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("sourceMode", "") == "kill") {
@@ -3647,6 +3971,11 @@ object CommandLibrary {
                     defaultValue = "7",
                     hint = "jigsaw 专用"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("place jigsaw {pool} {jigsawTarget} {maxDepth|7} {{x}} {{y}} {{z}}", require = mapOf("kind" to "jigsaw")),
+                CommandVariant("place {kind} {name} {{x}} {{y}} {{z}}", require = mapOf("0" to "name")),
+                CommandVariant("")
             )
         ) { v ->
             if (v.vOr("kind", "") == "jigsaw") {
@@ -3747,6 +4076,10 @@ object CommandLibrary {
                     defaultValue = "\"*\"",
                     hint = "填 \"*\" 表示全部配方；也可填具体配方名"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("recipes {mode} {player} {recipe}", require = mapOf("0" to "recipe")),
+                CommandVariant("recipes {mode} {player} \"*\"")
             )
         ) { v ->
             if (v.v("recipe").isNotEmpty()) {
@@ -3785,6 +4118,10 @@ object CommandLibrary {
                     required = false,
                     hint = "留空 = 开始保存；hold = 挂起等待复制；query = 查询；resume = 恢复"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("save {mode}", require = mapOf("0" to "mode")),
+                CommandVariant("save")
             )
         ) { v ->
             if (v.v("mode").isNotEmpty()) {
@@ -3821,27 +4158,6 @@ object CommandLibrary {
             val sb = StringBuilder("scriptevent")
             sb.append(" ").append(v.v("messageId"))
             if (v.v("message").isNotEmpty()) sb.append(" ").append(v.v("message"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "setmovementauthority",
-            description = "移动校验",
-            category = "玩家与游戏规则",
-            aliases = listOf("移动校验"),
-            params = listOf(
-                CommandParam(
-                    key = "authority",
-                    label = "校验方",
-                    type = ParamType.CHOICE,
-                    defaultValue = "server",
-                    choices = listOf("server", "client")
-                ),
-            )
-        ) { v ->
-            if (!(v.v("authority").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("setmovementauthority")
-            sb.append(" ").append(v.v("authority"))
             return@CommandSpec sb.toString()
         },
 
@@ -3896,6 +4212,12 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "~"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("spawnpoint {player} {x} {y} {z}", require = mapOf("0" to "player", "1" to "x", "2" to "y", "3" to "z")),
+                CommandVariant("spawnpoint {player}", require = mapOf("0" to "player")),
+                CommandVariant("spawnpoint {x} {y} {z}", require = mapOf("0" to "x", "1" to "y", "2" to "z")),
+                CommandVariant("spawnpoint")
             )
         ) { v ->
             if (v.v("player").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty()) {
@@ -4053,37 +4375,6 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "transferserver",
-            description = "转移服务器",
-            category = "玩家与游戏规则",
-            aliases = listOf("转服", "转移服务器"),
-            params = listOf(
-                CommandParam(
-                    key = "player",
-                    label = "玩家标识",
-                    defaultValue = "@s",
-                    hint = "BE 写 pfid 或 MSA 标识"
-                ),
-                CommandParam(
-                    key = "server",
-                    label = "服务器地址",
-                    defaultValue = "localhost"
-                ),
-                CommandParam(
-                    key = "port",
-                    label = "端口",
-                    type = ParamType.NUMBER,
-                    defaultValue = "19132"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("player").isNotEmpty() && v.v("server").isNotEmpty() && v.v("port").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("transferserver")
-            sb.append("transfer " + v.v("player") + " " + v.v("server") + " " + v.v("port"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
             keyword = "worldbuilder",
             description = "世界建造者",
             category = "世界与方块",
@@ -4095,63 +4386,125 @@ object CommandLibrary {
         },
 
         CommandSpec(
-            keyword = "blockdata",
-            description = "方块数据",
+            keyword = "volumearea",
+            description = "功能域",
             category = "世界与方块",
-            aliases = listOf("方块数据", "方块 NBT"),
+            aliases = listOf("功能域（实验性）：添加", "列出", "移除长方体功能域"),
             params = listOf(
                 CommandParam(
+                    key = "action",
+                    label = "操作",
+                    type = ParamType.CHOICE,
+                    defaultValue = "add",
+                    choices = listOf("add", "list", "remove", "remove_all"),
+                    suggestions = listOf("add", "list", "remove", "remove_all"),
+                    suggestionLabels = listOf("添加长方体功能域", "列出功能域", "移除功能域", "移除全部功能域")
+                ),
+                CommandParam(
+                    key = "id",
+                    label = "功能域 ID",
+                    required = false,
+                    defaultValue = "vol1",
+                    hint = "添加时必填，自定义标识"
+                ),
+                CommandParam(
                     key = "x",
-                    label = "X",
+                    label = "起点 X",
+                    required = false,
                     defaultValue = "~"
                 ),
                 CommandParam(
                     key = "y",
-                    label = "Y",
+                    label = "起点 Y",
+                    required = false,
                     defaultValue = "~"
                 ),
                 CommandParam(
                     key = "z",
-                    label = "Z",
+                    label = "起点 Z",
+                    required = false,
                     defaultValue = "~"
                 ),
                 CommandParam(
-                    key = "data",
-                    label = "数据标签",
-                    type = ParamType.LONG_TEXT,
-                    hint = "如告示牌 {\"Text\":\"你好\"}；内容里带空格时请自己加双引号"
-                ),
-            )
-        ) { v ->
-            if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("data").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("blockdata")
-            sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("data"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "entitydata",
-            description = "实体数据",
-            category = "实体与效果",
-            aliases = listOf("实体数据", "实体 NBT"),
-            params = listOf(
-                CommandParam(
-                    key = "target",
-                    label = "目标",
-                    type = ParamType.SELECTOR,
-                    defaultValue = "@e"
+                    key = "x2",
+                    label = "终点 X",
+                    required = false,
+                    defaultValue = "~1"
                 ),
                 CommandParam(
-                    key = "data",
-                    label = "数据标签",
-                    type = ParamType.LONG_TEXT,
-                    hint = "如 {\"Health\":10}；内容里带空格时请自己加双引号"
+                    key = "y2",
+                    label = "终点 Y",
+                    required = false,
+                    defaultValue = "~1"
                 ),
+                CommandParam(
+                    key = "z2",
+                    label = "终点 Z",
+                    required = false,
+                    defaultValue = "~1"
+                ),
+                CommandParam(
+                    key = "name",
+                    label = "区域名",
+                    required = false,
+                    hint = "添加时是可选备注名；按名移除时填要移除的区域名"
+                ),
+                CommandParam(
+                    key = "by",
+                    label = "移除方式",
+                    type = ParamType.CHOICE,
+                    required = false,
+                    defaultValue = "id",
+                    choices = listOf("id", "pos"),
+                    suggestions = listOf("id", "pos"),
+                    suggestionLabels = listOf("按区域名", "按坐标位置")
+                ),
+                CommandParam(
+                    key = "allDim",
+                    label = "范围",
+                    type = ParamType.CHOICE,
+                    required = false,
+                    defaultValue = "",
+                    choices = listOf("", "all-dimensions"),
+                    suggestions = listOf("", "all-dimensions"),
+                    suggestionLabels = listOf("当前维度", "全部维度")
+                ),
+            ),
+            variants = listOf(
+                CommandVariant("volumearea add {id} {x} {y} {z} {x2} {y2} {z2} {{name}}", require = mapOf("action" to "add")),
+                CommandVariant("volumearea list {{allDim}}", require = mapOf("action" to "list")),
+                CommandVariant("volumearea remove {x} {y} {z}", require = mapOf("action" to "remove", "by" to "pos")),
+                CommandVariant("volumearea remove {name}", require = mapOf("action" to "remove", "by" to "id")),
+                CommandVariant("volumearea remove_all")
             )
         ) { v ->
-            if (!(v.v("target").isNotEmpty() && v.v("data").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("entitydata")
-            sb.append(" ").append(v.v("target") + " " + v.v("data"))
+            if (v.vOr("action", "") == "add") {
+                if (!(v.v("id").isNotEmpty() && v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty() && v.v("x2").isNotEmpty() && v.v("y2").isNotEmpty() && v.v("z2").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("volumearea")
+                sb.append(" ").append("add " + v.v("id") + " " + v.v("x") + " " + v.v("y") + " " + v.v("z") + " " + v.v("x2") + " " + v.v("y2") + " " + v.v("z2"))
+                if (v.v("name").isNotEmpty()) sb.append(" ").append(v.v("name"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "list") {
+                val sb = StringBuilder("volumearea")
+                sb.append(" ").append("list")
+                if (v.v("allDim").isNotEmpty()) sb.append(" ").append(v.v("allDim"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "remove" && v.vOr("by", "") == "pos") {
+                if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("volumearea")
+                sb.append(" ").append("remove " + v.v("x") + " " + v.v("y") + " " + v.v("z"))
+                return@CommandSpec sb.toString()
+            }
+            if (v.vOr("action", "") == "remove" && v.vOr("by", "") == "id") {
+                if (!(v.v("name").isNotEmpty())) return@CommandSpec null
+                val sb = StringBuilder("volumearea")
+                sb.append(" ").append("remove " + v.v("name"))
+                return@CommandSpec sb.toString()
+            }
+            val sb = StringBuilder("volumearea")
+            sb.append(" ").append("remove_all")
             return@CommandSpec sb.toString()
         },
 
@@ -4181,27 +4534,6 @@ object CommandLibrary {
             if (!(v.v("x").isNotEmpty() && v.v("y").isNotEmpty() && v.v("z").isNotEmpty())) return@CommandSpec null
             val sb = StringBuilder("gettopsolidblock")
             sb.append(" ").append(v.v("x") + " " + v.v("y") + " " + v.v("z"))
-            return@CommandSpec sb.toString()
-        },
-
-        CommandSpec(
-            keyword = "defaultgamemode",
-            description = "默认游戏模式",
-            category = "玩家与游戏规则",
-            aliases = listOf("默认游戏模式", "默认模式"),
-            params = listOf(
-                CommandParam(
-                    key = "mode",
-                    label = "游戏模式",
-                    type = ParamType.CHOICE,
-                    defaultValue = "survival",
-                    choices = listOf("survival", "creative", "adventure", "spectator")
-                ),
-            )
-        ) { v ->
-            if (!(v.v("mode").isNotEmpty())) return@CommandSpec null
-            val sb = StringBuilder("defaultgamemode")
-            sb.append(" ").append(v.v("mode"))
             return@CommandSpec sb.toString()
         },
 
@@ -4376,6 +4708,13 @@ object CommandLibrary {
                     required = false,
                     hint = "color: red/blue/green/yellow/purple/white/pink；style: solid/segmented_6/segmented_10/segmented_12/segmented_20；value / max: 数字；visible: true/false；players: 选择器"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("bossbar list", require = mapOf("action" to "list")),
+                CommandVariant("bossbar remove {id}", require = mapOf("action" to "remove")),
+                CommandVariant("bossbar set {id} {property} {value}", require = mapOf("action" to "set")),
+                CommandVariant("bossbar add {id} {name}", require = mapOf("action" to "add")),
+                CommandVariant("bossbar list")
             )
         ) { v ->
             if (v.vOr("action", "") == "list") {
@@ -4433,6 +4772,12 @@ object CommandLibrary {
                     required = false,
                     hint = "配合 add / set 使用"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("trigger {objective} {mode} {value}", require = mapOf("0" to "mode", "1" to "value")),
+                CommandVariant("trigger {objective} {mode}", require = mapOf("0" to "mode")),
+                CommandVariant("trigger {objective}", require = mapOf("0" to "objective")),
+                CommandVariant("trigger 我的触发器")
             )
         ) { v ->
             if (v.v("mode").isNotEmpty() && v.v("value").isNotEmpty()) {
@@ -4484,6 +4829,10 @@ object CommandLibrary {
                     label = "成就",
                     defaultValue = "*"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("achievement {action} {player} {name}", require = mapOf("0" to "action", "1" to "player", "2" to "name")),
+                CommandVariant("achievement give @s *")
             )
         ) { v ->
             if (v.v("action").isNotEmpty() && v.v("player").isNotEmpty() && v.v("name").isNotEmpty()) {
@@ -4519,6 +4868,11 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "0"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("world_age query", require = mapOf("action" to "query")),
+                CommandVariant("world_age {action} {value}", require = mapOf("0" to "value")),
+                CommandVariant("world_age query")
             )
         ) { v ->
             if (v.vOr("action", "") == "query") {
@@ -4573,6 +4927,10 @@ object CommandLibrary {
                     required = false,
                     defaultValue = "~"
                 ),
+            ),
+            variants = listOf(
+                CommandVariant("spawnParticleEmitter {player} {effect} {x} {y} {z}", require = mapOf("0" to "player", "1" to "effect")),
+                CommandVariant("spawnParticleEmitter @a minecraft:water_drip_particle")
             )
         ) { v ->
             if (v.v("player").isNotEmpty() && v.v("effect").isNotEmpty()) {

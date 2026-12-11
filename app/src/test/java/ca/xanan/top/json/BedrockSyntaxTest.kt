@@ -457,9 +457,21 @@ class BedrockSyntaxTest {
     }
 
     @Test
-    fun `execute 的目标与方块都有补全候选`() {
+    fun `execute 的目标给选择器、方块给方块表`() {
+        // ⚠️ 这里断言的是 **suggestions 为空**，不是"有 142 个实体 ID"。
+        //
+        // 这条测试以前写的是 `target.suggestions.size > 10`，于是把
+        // 「execute 的 target 挂着 s: 'entities'」这个 bug **锁死在了通过状态**：
+        // 只要有人把 `s: 'entities'` 删掉、改回正常的选择器，测试就红。
+        // 实际后果是站长报的「execute 的 at 后面不能补全选择器」——
+        // 补全时 suggestions 优先于 ParamType.SELECTOR，于是给的是 agent/zombie
+        // 这类实体 ID，`@s`/`@e` 一个都出不来。
+        //
+        // 正确约定：**SELECTOR 参数一律不配 s**，候选由 ParamType.SELECTOR
+        // 分支统一给 Suggest.selectors（@s/@a/@p/@r/@e/@n/@initiator）。
         val target = spec("execute").params.first { it.key == "target" }
-        assertTrue("目标要有实体候选", (target.suggestions?.size ?: 0) > 10)
+        assertEquals(ParamType.SELECTOR, target.type)
+        assertTrue("选择器参数不该自带 suggestions", target.suggestions.isEmpty())
 
         val block = spec("execute").params.first { it.key == "block" }
         assertTrue("方块要有候选", (block.suggestions?.size ?: 0) > 100)
@@ -480,7 +492,7 @@ class BedrockSyntaxTest {
             "testforblock", "testforblocks", "toggledownfall", "worldbuilder",
             "time", "weather", "music", "structure", "dialogue", "schedule",
             "scoreboard", "bossbar", "screenshake", "trigger", "tickingarea",
-            "transferserver", "setmovementauthority", "inputpermission",
+            "inputpermission", "volumearea",
         )
         val keywords = CommandLibrary.all.map { it.keyword }.toSet()
         val missing = expected.filterNot { keywords.contains(it) }
@@ -494,6 +506,16 @@ class BedrockSyntaxTest {
             "changesetting", "dedicatedwsserver", "editor-allowlist", "party",
             "project", "reloadpacketlimitconfig", "script", "sendshowstoreoffer",
             "msg", "teleport",
+            // Java 专有：两份实测语言包（原版 1.20.1.02 + 网易 base.apk）里都查不到
+            // （bossbar 曾经被误删过——它两版都有 description，已恢复并单独测试）
+            "team", "teammsg", "worldborder", "forceload",
+            // Java 专有的 NBT 编辑与默认游戏模式：基岩版从来没有对应命令，
+            // 网易核心库 libminecraftpe.so（323 MB）里这几个词都 0 次命中。
+            "blockdata", "entitydata", "defaultgamemode",
+            // 转移服务器：中国版官方文档明写「未加入 /transfer」，核心库 0 命中
+            "transferserver",
+            // 官方名是 set_movement_authority，且核心库对两种写法都 0 命中
+            "setmovementauthority",
         )
         val keywords = CommandLibrary.all.map { it.keyword }.toSet()
         val left = forbidden.filter { keywords.contains(it) }
@@ -633,10 +655,8 @@ class BedrockSyntaxTest {
 
     @Test
     fun `1-20 补齐的命令都能生成`() {
-        assertEquals("blockdata ~ ~ ~ {\"Text\":\"hi\"}", build("blockdata", "data" to "{\"Text\":\"hi\"}"))
-        assertEquals("entitydata @e {\"Health\":10}", build("entitydata", "data" to "{\"Health\":10}"))
+        // 2026-12-11：blockdata / entitydata / defaultgamemode 已删（Java 专有，网易核心库 0 命中）
         assertEquals("gettopsolidblock ~ ~ ~", build("gettopsolidblock"))
-        assertEquals("defaultgamemode creative", build("defaultgamemode", "mode" to "creative"))
         assertEquals("globalpause false", build("globalpause", "mode" to "false"))
         assertEquals("getspawnpoint @s", build("getspawnpoint"))
         assertEquals("position", build("position"))
@@ -648,21 +668,30 @@ class BedrockSyntaxTest {
     }
 
     @Test
-    fun `Boss 血条四个子命令都能生成`() {
+    fun `Boss 血条保留在库里`() {
+        // 2026-12-11 复核：曾按「Wiki 标 exclusive|java」删过，但两份实测语言包
+        // （原版 1.20.1.02 + 网易 base.apk）都有 commands.bossbar.description，
+        // 说明基岩版有这条命令，已恢复。真机若打不出来的话再讨论，别凭 wiki 删。
         assertEquals("bossbar add mybar {\"text\":\"Boss\"}", build("bossbar", "action" to "add"))
-        assertEquals(
-            "bossbar set mybar color red",
-            build("bossbar", "action" to "set", "property" to "color", "value" to "red"),
-        )
-        assertEquals(
-            "bossbar set mybar value 50",
-            build("bossbar", "action" to "set", "property" to "value", "value" to "50"),
-        )
+        assertEquals("bossbar set mybar color red", build("bossbar", "action" to "set", "property" to "color", "value" to "red"))
+        assertEquals("bossbar set mybar value 50", build("bossbar", "action" to "set", "property" to "value", "value" to "50"))
         assertEquals("bossbar remove mybar", build("bossbar", "action" to "remove"))
         assertEquals("bossbar list", build("bossbar", "action" to "list"))
         // 显示名走 t:long，不该被 JSONObject.quote 再包一层引号
-        val add = build("bossbar", "action" to "add", "name" to "{\"text\":\"末影龙\"}")
-        assertEquals("bossbar add mybar {\"text\":\"末影龙\"}", add)
+        assertEquals("bossbar add mybar {\"text\":\"末影龙\"}", build("bossbar", "action" to "add", "name" to "{\"text\":\"末影龙\"}"))
+    }
+
+    @Test
+    fun `镜头抖动用的是 screenshake 而不是 camerashake`() {
+        // 2026-12-11 校正：原版 1.20.1.02 与网易版的 zh_CN.lang 里都是
+        // commands.screenshake.description；camerashake 在 cmdlib 的 110 条里一次都没出现。
+        assertEquals("screenshake add @a 0.1 1 positional", build("screenshake"))
+        assertEquals("screenshake stop @a", build("screenshake", "action" to "stop"))
+        val keywords = CommandLibrary.all.map { it.keyword }
+        assertTrue("关键字里不该出现 camerashake", keywords.none { it == "camerashake" })
+        // 旧叫法留作别名，记住 camerashake 的玩家仍能搜到
+        val spec = CommandLibrary.all.first { it.keyword == "screenshake" }
+        assertTrue("camerashake 应作为别名保留", spec.aliases.any { it.equals("camerashake", true) })
     }
 
     @Test
@@ -675,11 +704,15 @@ class BedrockSyntaxTest {
     }
 
     @Test
-    fun `数据标签参数不做 JSON 引号包裹`() {
-        // blockdata / entitydata 的数据标签是 NBT 字面量，不是 JSON 组件。
-        // 如果按 ParamType.JSON 处理，生成器会套一层 `"..."`，游戏会当成字符串。
-        val cmd = build("blockdata", "data" to "{\"Text\":\"hi\"}")
-        assertNotNull(cmd)
-        assertFalse("数据标签不该被引号包裹：$cmd", cmd!!.contains("\"{\\\""))
+    fun `功能域命令的五个形态都能生成`() {
+        // volumearea 来自第三方 cmdlib 的 experiment 分区（原始 5 个 pattern），
+        // 站长 2026-12-11 决定：保留待验（语言包有 description、核心库 0 命中）。
+        assertEquals("volumearea add vol1 ~ ~ ~ ~1 ~1 ~1", build("volumearea"))
+        assertEquals("volumearea add vol1 ~ ~ ~ ~1 ~1 ~1 大厅", build("volumearea", "name" to "大厅"))
+        assertEquals("volumearea list", build("volumearea", "action" to "list"))
+        assertEquals("volumearea list all-dimensions", build("volumearea", "action" to "list", "allDim" to "all-dimensions"))
+        assertEquals("volumearea remove 大厅", build("volumearea", "action" to "remove", "name" to "大厅"))
+        assertEquals("volumearea remove ~ ~ ~", build("volumearea", "action" to "remove", "by" to "pos"))
+        assertEquals("volumearea remove_all", build("volumearea", "action" to "remove_all"))
     }
 }

@@ -127,7 +127,15 @@ object CommandCompletion {
      * @param input  输入框里的完整文本
      * @param cursor 光标位置（多数调用方传 input.length）
      */
-    fun complete(input: String, cursor: Int = input.length): Result {
+    fun complete(input: String, cursor: Int = input.length): Result = completeInternal(input, cursor, 0)
+
+    /**
+     * `execute … run` 后面还能再套几层 —— `execute run execute run …` 连写会把栈打穿，
+     * 所以递归到第 [MAX_RUN_DEPTH] 层就不再往下切，退回普通补全（不会崩、也不报错）。
+     */
+    private val MAX_RUN_DEPTH = 8
+
+    private fun completeInternal(input: String, cursor: Int, depth: Int): Result {
         if (input.isBlank()) return Result(Stage.COMMAND_NAME)
 
         // 名字用 caret 而不是 cursor：避免与参数同名造成"自己初始化自己"的歧义。
@@ -153,11 +161,114 @@ object CommandCompletion {
         val trailingSpace = last.text.isEmpty() && tokens.size > 1
         val atCommandName = tokens.size == 1 && !trailingSpace
 
+        // ── ★ execute … run 之后是**另一条完整命令** ──────────────────────
+        //
+        // 基岩版 1.19.70 起 /execute 只认新语法（子命令 + run），而 run 后面跟的是
+        // 一条普通命令：`execute as @s run give @a diamond 1`。
+        // 旧引擎把 run 后面整段当成 execute 的一个自由文本参数（command），
+        // 于是「点完 run 之后面板就空了」—— 站长报的第二条问题就是它。
+        //
+        // 这里把 run 之后切出去，按一条**新命令**递归补全；替换区间整体平移，
+        // 保证点击候选仍落在正确位置。
+        val runEnd = splitAfterExecuteRun(head, tokens)
+        if (runEnd != null) {
+            if (depth >= MAX_RUN_DEPTH) return Result(Stage.COMMAND_NAME)
+            return completeAfterRun(head, caret, runEnd, depth + 1)
+        }
+
         return if (atCommandName) {
             completeCommandName(input, tokens)
         } else {
             completeArgument(input, caret, tokens, trailingSpace)
         }
+    }
+
+    /**
+     * 找出 `execute … run` 里那个 run 的**结束下标**；不是 execute、或 run 还没写完时返回 null。
+     *
+     * 只有「run 后面已经有内容（至少一个空格）」才切出去 ——
+     * `… run` 正打在行尾时该给的是 run 这个候选本身（由 Step.Literal 负责），
+     * 先把玩家送进 run 再说。
+     */
+    private fun splitAfterExecuteRun(head: String, tokens: List<Token>): Int? {
+        if (tokens.size < 2) return null
+        val first = tokens.first().text.removePrefix("/")
+        if (!first.equals("execute", ignoreCase = true)) return null
+
+        // ★ 不能"见到第一个 run 就当分隔符"：玩家真有一个叫 run 的目标时，
+        //   `execute as run run say hi` 里**第一个** run 只是 `as` 的参数。
+        //   这里按各子命令吃掉的参数个数往前走，被参数吃掉的 token 不再参与判断。
+        var pending = 0
+        for (i in 1 until tokens.size) {
+            val raw = tokens[i].text
+            if (pending > 0) {
+                pending--
+                continue
+            }
+            when (raw.lowercase()) {
+                // run 必须是独立的一个词：`@e[name=run]` 会被分词成一个整体 token，不会误判。
+                "run" -> return if (tokens[i].end >= head.length) null else tokens[i].end
+                // 各吃一个参数：目标 / 维度 / 锚点 / 轴向
+                "as", "at", "on", "in", "summon", "anchored", "align" -> pending = 1
+                // positioned <x y z> 或 positioned as/over <…>
+                "positioned" -> {
+                    val a = tokens.getOrNull(i + 1)?.text?.lowercase()
+                    pending = if (a == "as" || a == "over") 2 else 3
+                }
+                // facing <目标> 或 facing <x> <y>
+                "facing" -> {
+                    val a = tokens.getOrNull(i + 1)?.text ?: ""
+                    pending = if (a.startsWith("@")) 1 else 3
+                }
+                // rotated <yaw> <pitch> 或 rotated <x> <yValue> <z> <yaw>
+                "rotated" -> {
+                    val a = tokens.getOrNull(i + 1)?.text ?: ""
+                    val b = tokens.getOrNull(i + 2)?.text ?: ""
+                    pending = if (isCoordinateLike(a) && isCoordinateLike(b)) 2 else 4
+                }
+                // if / unless 不设消耗：条件里的参数不会是裸 run，
+                // 让循环照常把后面的 run 认出来即可（if block ~ ~ ~ stone run …）。
+                else -> Unit
+            }
+        }
+        return null
+    }
+
+    /** 粗判一个 token 像不像坐标（数字 / ~ / ^）。`rotated` 的两种写法靠它区分。 */
+    private fun isCoordinateLike(token: String): Boolean {
+        val c = token.firstOrNull() ?: return false
+        return c.isDigit() || c == '~' || c == '^' || c == '-' || c == '+'
+    }
+
+    /**
+     * 补全 `execute … run` 之后的命令。
+     *
+     * * run 后面还空着 → 直接给「全部命令关键字 + 中文名」，点一个就进它的参数；
+     * * 已经打了一半   → 当成一条独立命令递归补全，再把替换区间平移回整行坐标。
+     */
+    private fun completeAfterRun(head: String, caret: Int, runEnd: Int, depth: Int): Result {
+        val sub = head.substring(runEnd, caret)
+        if (sub.isBlank()) {
+            return Result(
+                stage = Stage.COMMAND_NAME,
+                items = CommandLibrary.all.map { spec ->
+                    Item(
+                        value = spec.keyword,
+                        label = if (spec.description.isEmpty()) spec.keyword
+                        else "${spec.keyword}　${spec.description}",
+                        detail = "run 后面执行它",
+                    )
+                },
+                replaceStart = caret,
+                replaceEnd = caret,
+                prompt = "run 后面要执行哪条命令？",
+            )
+        }
+        val inner = completeInternal(sub, sub.length, depth)
+        return inner.copy(
+            replaceStart = inner.replaceStart + runEnd,
+            replaceEnd = inner.replaceEnd + runEnd,
+        )
     }
 
     /**
@@ -466,6 +577,116 @@ object CommandCompletion {
     // 参数阶段
     // =======================================================================
 
+    // =======================================================================
+    // 语法模板对齐（有 variants 的命令）
+    // =======================================================================
+
+    /** 模板对齐的结论：下一步该填一个参数，还是该打一个固定的字面量子命令。 */
+    private sealed interface Step {
+        data class Param(val param: CommandParam) : Step
+
+        /** 字面量子命令可能有多个（`execute as @e ` 之后既可以是 `run` 也可以是 `at`）。 */
+        data class Literal(val texts: List<String>) : Step
+    }
+
+    /** 模板里的一段：字面量，或 `{key}` 占位符。 */
+    private sealed interface Seg {
+        data class Lit(val text: String) : Seg
+        data class Ph(val key: String) : Seg
+    }
+
+    /**
+     * 把模板文本拆成段序列。
+     *
+     * 支持模板语法里的 `{{...}}`（可选段，这里只去掉括号，内容照常参与对齐 ——
+     * 可选段是"填了才有"，对"下一个该填谁"没有影响）。
+     * `{key|默认}` 的默认值部分在这里被丢掉，只留 key。
+     */
+    private fun parseTemplate(text: String): List<Seg> {
+        val cleaned = text.replace("{{", " ").replace("}}", " ")
+        return cleaned.split(' ')
+            .filter { it.isNotEmpty() }
+            .map { word ->
+                if (word.startsWith("{") && word.endsWith("}")) {
+                    Seg.Ph(word.substring(1, word.length - 1).substringBefore('|'))
+                } else {
+                    Seg.Lit(word)
+                }
+            }
+    }
+
+    /**
+     * 逐段对齐：返回"已输入的词全部消耗完之后，模板停在第几段"。
+     *
+     * 字面量必须逐字相等（忽略大小写），占位符无条件吃掉一个词。
+     * 任何一段对不上就返回 null（说明这条模板不适用）。
+     */
+    private fun alignTemplate(segs: List<Seg>, words: List<String>): Int? {
+        var wi = 0
+        var si = 0
+        while (wi < words.size) {
+            if (si >= segs.size) return null
+            when (val s = segs[si]) {
+                is Seg.Lit -> {
+                    if (!s.text.equals(words[wi], ignoreCase = true)) return null
+                    wi++
+                    si++
+                }
+                is Seg.Ph -> {
+                    wi++
+                    si++
+                }
+            }
+        }
+        return si
+    }
+
+    /**
+     * 按语法模板算出"玩家现在该填什么"。
+     *
+     * @param template        目标命令（必须有 [CommandSpec.variants]）
+     * @param wordsAfterKeyword 命令名之后已经打出来的词
+     * @param trailingSpace   是否已经打了尾随空格（决定最后一个词算"已填"还是"正在输入"）
+     */
+    private fun resolveNextStep(
+        template: CommandSpec,
+        wordsAfterKeyword: List<String>,
+        trailingSpace: Boolean
+    ): Step? {
+        // 已经填完的词：没打尾随空格时，最后一个词是"正在输入"，不算已填。
+        val words = if (trailingSpace) wordsAfterKeyword else wordsAfterKeyword.dropLast(1)
+        // 一个词都没有时交给调用方的旧逻辑 —— 那时该给的是 mode 的候选（带中文标签），
+        // 用裸字面量 `if`/`as` 反而更差。
+        if (words.isEmpty()) return null
+
+        // 多模板可能同时对齐（`as` 与 `as_at` 都以 `as` 开头），
+        // 这时把它们的"下一步字面量"合起来给，让玩家自己选。
+        val literalHits = linkedSetOf<String>()
+        var paramHit: CommandParam? = null
+        var matchedAny = false
+
+        for (variant in template.variants) {
+            val segs = parseTemplate(variant.text)
+            // 模板第一段就是命令关键字本身，跳过。
+            val body = if (segs.firstOrNull() is Seg.Lit) segs.drop(1) else segs
+            val stop = alignTemplate(body, words) ?: continue
+            matchedAny = true
+            when (val next = body.getOrNull(stop)) {
+                null -> Unit
+                is Seg.Ph -> if (paramHit == null) {
+                    paramHit = template.params.firstOrNull { it.key == next.key }
+                }
+                is Seg.Lit -> literalHits += next.text
+            }
+        }
+
+        if (!matchedAny) return null
+        // 参数优先：能填参数就别先问字面量（`execute if block ` 之后是 x，不是 `run`）。
+        paramHit?.let { return Step.Param(it) }
+        if (literalHits.isNotEmpty()) return Step.Literal(literalHits.toList())
+        return null
+    }
+
     private fun completeArgument(
         input: String,
         cursor: Int,
@@ -548,7 +769,59 @@ object CommandCompletion {
         //  * 已经打了空格 → 前面的 token 都算"已填完的参数"
         //  * 没打空格 → 最后一个 token 是正在输入的参数，不额外计数
         val filled = nameTokens.size - keywordTokenCount - if (trailingSpace) 0 else 1
-        val paramIndex = filled.coerceAtLeast(0)
+        var paramIndex = filled.coerceAtLeast(0)
+
+        // ── 用语法模板校正参数下标（有 variants 的命令才走这里）
+        //
+        // ★★ 站长报的「execute 的子命令 at 后面的选择器不能补全」有两层原因：
+        //    第一层是这个 target 参数带着 `s: 'entities'`，把 `@s`/`@e` 换成了
+        //    142 个实体 ID（已改数据）；第二层更根本 —— **参数下标是"按位置数的"**。
+        //
+        // execute 的 params 为了兼顾批量模板，是"所有子命令用到的参数并集"：
+        //   [mode, target, x, y, z, block, prefix, command]
+        // 但任何一条具体写法只用到其中几个，于是按位置数必然错位：
+        //   `/execute positioned ` 的第 1 位被当成 target（给了 @s/@e），实际该填 x；
+        //   `/execute if block ` 更惨，整体偏两个位置，给了 x 之外的玩意儿；
+        //   `/execute run ` 的第 1 位也被当成 target，其实 run 后面直接是命令。
+        //
+        // 有了模板（如 `execute positioned {x} {y} {z} run {command}`）就能
+        // 逐词对齐字面量，直接算出"下一个该填哪个参数"，与位置无关。
+        // 对齐不出来（玩家跳着打、或自由文本）时回退到按位置数的旧行为。
+        //
+        // ⚠️ 只在**第一个参数是 CHOICE 型"模式开关"且已经选过**时启用。
+        //    原因：这类 mode 参数在模板里根本不出现（它只决定"用哪条模板"），
+        //    于是模板对齐会跳过它直接给出第二个占位符 —— 实测 `/effect @s `
+        //    本该给 `give`/`clear`（mode），却被对齐成了效果 ID，五条既有测试全红。
+        //    execute 能成立是因为它的 mode 值本身就是模板里的字面量（`at`/`if block`）。
+        val firstParamIsMode = spec.params.firstOrNull()?.type == ParamType.CHOICE
+        val step = if (spec.variants.isNotEmpty() && firstParamIsMode && filled >= 1) {
+            resolveNextStep(
+                template = spec,
+                wordsAfterKeyword = nameTokens.drop(keywordTokenCount).map { it.text },
+                trailingSpace = trailingSpace
+            )
+        } else {
+            null
+        }
+        if (step is Step.Literal) {
+            // 下一个该打的是**字面量子命令**（`execute at @e ` 之后的 `run`）。
+            // 直接把它做成候选，玩家点一下就能接着填，不用背子命令顺序。
+            val literalTok: Token? = if (trailingSpace) null else tokens.lastOrNull()
+            val litStart = (literalTok?.start ?: input.length).coerceIn(0, cursor)
+            val litEnd = (literalTok?.end ?: input.length).coerceIn(litStart, cursor)
+            return Result(
+                stage = Stage.ARGUMENT,
+                items = step.texts.map { Item(it, it, "接着填后面的参数") },
+                replaceStart = litStart,
+                replaceEnd = litEnd,
+                matchedCommand = spec,
+                currentParamIndex = paramIndex,
+            )
+        }
+        if (step is Step.Param) {
+            val byTemplate = spec.params.indexOf(step.param)
+            if (byTemplate >= 0) paramIndex = byTemplate
+        }
 
         // 光标所在的 token 文本（用来做前缀过滤与"替换这一段"）
         val currentToken: Token? = if (trailingSpace) null else tokens.lastOrNull()

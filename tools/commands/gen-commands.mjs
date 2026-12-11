@@ -102,14 +102,46 @@ function emitParam(p, command) {
     if (p.l.length !== p.c.length) {
       throw new Error(`${command}: ${p.k} 的 l 与 c 长度不一致`);
     }
-    parts.push(`suggestions = listOf(${p.c.map(kstr).join(', ')})`);
+    // `v` = **插入文本**，与内部键 `c` 分开声明。
+    //
+    // 起因：execute 的 mode 内部键是 `as` / `if_block` / `unless_entity`，
+    // 而 build 里用 `v.vOr("mode","") == "if_block"` 挑模板，所以键不能改；
+    // 但玩家点了候选是**要打进输入框**的，`/execute if_block ` 游戏根本不认
+    // （正确写法是 `if block`）。以前 c 同时兼任"内部键"和"插入文本"，
+    // 两个要求打架，只能插出错误语法。
+    //
+    // 现在 v 存在时：suggestions 用 v（插入文本），choices 仍是 c（内部键）。
+    const vals = p.v ?? p.c;
+    if (vals.length !== p.c.length) {
+      throw new Error(`${command}: ${p.k} 的 v 与 c 长度不一致`);
+    }
+    parts.push(`suggestions = listOf(${vals.map(kstr).join(', ')})`);
     parts.push(`suggestionLabels = listOf(${p.l.map(kstr).join(', ')})`);
+  }
+
+  // 内联候选（值 + 中文标签）：给「只有几种固定写法」的参数用，例如坐标的
+  // `~ ~ ~` / `~ ~-1 ~` / `^ ^ ^` / `^ ^ ^1`。
+  // 与 `s`（词表）的区别：`s` 取的是 Suggest.* 运行时表，这里直接写死字面量。
+  if (p.sv) {
+    if (p.sl && p.sl.length !== p.sv.length) {
+      throw new Error(`${command}: ${p.k} 的 sl 与 sv 长度不一致`);
+    }
+    parts.push(`suggestions = listOf(${p.sv.map(kstr).join(', ')})`);
+    if (p.sl) parts.push(`suggestionLabels = listOf(${p.sl.map(kstr).join(', ')})`);
   }
 
   // 候选：choices（词表）/ s（词表或内联）
   const table = p.choices ?? p.s;
   if (table) {
-    if (SUGGEST[table]) {
+    if (table === '@commands') {
+      // 全部命令关键字 + 中文名。给 `execute … run` 的 command 参数用：
+      // run 后面可以接任意一条命令，所以这里给全量（生成期展开成字面量，
+      // 不依赖运行时再遍历 CommandLibrary）。
+      const kws = commands.map((c) => c.keyword);
+      const labels = commands.map((c) => c.description ?? '');
+      parts.push(`suggestions = listOf(${kws.map(kstr).join(', ')})`);
+      parts.push(`suggestionLabels = listOf(${labels.map(kstr).join(', ')})`);
+    } else if (SUGGEST[table]) {
       parts.push(`suggestions = ${SUGGEST[table]}.map { it.id }`);
       parts.push(`suggestionLabels = ${SUGGEST[table]}.map { it.name }`);
     } else if (INLINE_SUGGEST[table]) {
@@ -314,6 +346,26 @@ function emitCommand(cmd) {
     throw new Error(`${cmd.keyword}: 缺少 template 或 variants`);
   }
 
+  // variants 原样带进 spec，供补全引擎**按模板对齐**算参数位置。
+  //
+  // 起因：execute 的 params 是"所有子命令用到的参数并集"（mode/target/x/y/z/block/
+  // prefix/command），补全按位置数下标 —— `/execute positioned ` 的第 1 位被当成
+  // target（给了 @s/@e），实际应该是 x 坐标；`/execute if block ` 更是整体偏两位。
+  // 补全引擎拿到模板后就能逐词对齐字面量，直接算出"下一个该填谁"。
+  let variantsField = '';
+  if (cmd.variants) {
+    const items = cmd.variants.map((v) => {
+      const req = v.require ?? {};
+      const entries = Object.entries(req);
+      const reqStr = entries.length
+        ? `, require = mapOf(${entries.map(([k, val]) => `${kstr(k)} to ${kstr(String(val))}`).join(', ')})`
+        : '';
+      const text = Array.isArray(v.require) ? v.text : v.text;
+      return `CommandVariant(${kstr(text)}${reqStr})`;
+    });
+    variantsField = `\n            variants = listOf(\n${items.map((s) => `                ${s}`).join(',\n')}\n            )`;
+  }
+
   return `
         CommandSpec(
             keyword = ${kstr(cmd.keyword)},
@@ -324,7 +376,7 @@ function emitCommand(cmd) {
                 ? `\n            alternatives = listOf(${cmd.alternatives.map(kstr).join(', ')}),`
                 : ''
             }${cmd.variantNote ? `\n            variantNote = ${kstr(cmd.variantNote)},` : ''}
-            params = ${paramBlock}
+            params = ${paramBlock}${variantsField ? `,${variantsField}` : ''}
 ${build},
 `;
 }
@@ -405,6 +457,21 @@ data class CommandParam(
 )
 
 /**
+ * 一条命令的**一条语法模板**。
+ *
+ * 只有用 \`variants\` 声明的命令才有（execute / scoreboard / time / title …）。
+ * [text] 是原始模板，形如 \`execute if block {x} {y} {z} {block} run {command}\`；
+ * 补全引擎拿它做**逐词对齐**，算出"玩家现在打到第几个参数"。
+ *
+ * @param text    模板原文，\`{key}\` 是占位符，其余是字面量
+ * @param require 这条模板的触发条件（取自参数值），如 \`mode = "if_block"\`
+ */
+data class CommandVariant(
+    val text: String,
+    val require: Map<String, String> = emptyMap()
+)
+
+/**
  * 一条命令的"元数据 + 生成规则"。
  *
  * [build] 是纯函数：给一组参数值，产出可以直接粘进游戏的一整条命令。
@@ -456,6 +523,18 @@ data class CommandSpec(
      * 只在这一族被展示给用户选择时用到；为空时只显示关键字本身。
      */
     val variantNote: String = "",
+
+    /**
+     * 这条命令的**语法模板列表**（只有用 \`variants\` 声明的命令才有）。
+     *
+     * 存在的理由：有些命令的参数是"所有子命令的并集"（execute 有 8 个参数，
+     * 但任何一条具体写法只用到其中几个），补全若按**位置**数下标必然错位：
+     * \`/execute positioned \` 的第 1 位被当成 target（给 \`@s\`/\`@e\`），
+     * 实际该填的是 x 坐标；\`/execute if block \` 更是整体偏了两个位置。
+     *
+     * 这里把模板原样带出来，补全引擎就能逐词对齐字面量、直接算出下一个参数。
+     */
+    val variants: List<CommandVariant> = emptyList(),
 
     /** 生成命令。返回 null 表示参数不合法。 */
     val build: (Map<String, String>) -> String?
